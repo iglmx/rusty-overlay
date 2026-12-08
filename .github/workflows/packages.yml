@@ -8,17 +8,9 @@ on:
 
 jobs:
   deb:
-    name: .deb (${{ matrix.distro }})
+    name: .deb (debian:bookworm)
     runs-on: ubuntu-latest
-    container: ${{ matrix.distro }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - distro: debian:bookworm
-            artifact: deb-bookworm
-          - distro: debian:trixie
-            artifact: deb-trixie
+    container: debian:bookworm
     steps:
       - uses: actions/checkout@v4
 
@@ -44,7 +36,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact }}
+          name: deb
           path: dist/*.deb
           if-no-files-found: error
 
@@ -97,7 +89,6 @@ jobs:
         with:
           generate_release_notes: true
           files: |
-            artifacts/deb-bookworm/*.deb
-            artifacts/deb-trixie/*.deb
+            artifacts/deb/*.deb
             artifacts/rpm-fedora/*.rpm
 

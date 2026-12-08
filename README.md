@@ -101,7 +101,7 @@ sudo dnf install ./dist/discord-overlay-rs-*.x86_64.rpm
 
 Para compatibilidad amplia, lo ideal es compilar cada paquete en su distro. El
 workflow [`.github/workflows/packages.yml`](.github/workflows/packages.yml) construye
-`.deb` en Debian 12 y 13 y `.rpm` en Fedora. Más detalles en
+`.deb` en Debian 12 (compatible con 13) y `.rpm` en Fedora. Más detalles en
 [`packaging/README.md`](packaging/README.md).
 
 ## Primera ejecución

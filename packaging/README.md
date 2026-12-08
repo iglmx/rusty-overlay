@@ -48,8 +48,7 @@ glibc del sistema donde se compila. Un binario compilado en Debian 13 pide
 Por eso el workflow `.github/workflows/packages.yml` compila en contenedores de
 cada distro y sube los artefactos:
 
-- `debian:trixie` → `.deb` para Debian 13+
-- `debian:bookworm` → `.deb` para Debian 12
+- `debian:bookworm` → `.deb` compatible con Debian 12 y 13
 - `fedora:latest` → `.rpm` para Fedora actual
 
 ## Script local
