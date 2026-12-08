@@ -8,6 +8,7 @@ use ksni::{Handle, Icon, MenuItem, Tray, TrayMethods};
 
 use crate::control;
 use crate::discord::{AppEvent, ControlCommand};
+use crate::i18n;
 
 pub struct OverlayTray {
     events: Sender<AppEvent>,
@@ -47,7 +48,7 @@ impl Tray for OverlayTray {
 
         vec![
             StandardItem {
-                label: "Mostrar u ocultar overlay".into(),
+                label: i18n::t("Show / hide overlay", "Mostrar u ocultar overlay").into(),
                 icon_name: "view-visible".into(),
                 activate: Box::new(|this: &mut Self| {
                     let _ = this
@@ -58,7 +59,7 @@ impl Tray for OverlayTray {
             }
             .into(),
             StandardItem {
-                label: "Configurar…".into(),
+                label: i18n::t("Configure…", "Configurar…").into(),
                 icon_name: "preferences-system".into(),
                 activate: Box::new(|_| {
                     if let Err(error) = control::open_settings(None) {
@@ -69,7 +70,7 @@ impl Tray for OverlayTray {
             }
             .into(),
             StandardItem {
-                label: "Recargar configuración".into(),
+                label: i18n::t("Reload configuration", "Recargar configuración").into(),
                 icon_name: "view-refresh".into(),
                 activate: Box::new(|this: &mut Self| {
                     let _ = this.events.send(AppEvent::Control(ControlCommand::Reload));
@@ -79,7 +80,7 @@ impl Tray for OverlayTray {
             .into(),
             MenuItem::Separator,
             StandardItem {
-                label: "Salir".into(),
+                label: i18n::t("Quit", "Salir").into(),
                 icon_name: "application-exit".into(),
                 activate: Box::new(|this: &mut Self| {
                     if this
@@ -103,9 +104,10 @@ pub async fn spawn(events: Sender<AppEvent>) -> Result<Handle<OverlayTray>> {
         events,
         icon: load_icon(),
     };
-    tray.spawn().await.context(
+    tray.spawn().await.context(i18n::t(
+        "could not register the tray icon (is StatusNotifierWatcher/DBus available?)",
         "no se pudo registrar el icono de bandeja (¿StatusNotifierWatcher/DBus no disponible?)",
-    )
+    ))
 }
 
 fn load_icon() -> Vec<Icon> {

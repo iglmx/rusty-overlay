@@ -1,6 +1,6 @@
 [package]
 name = "discord-overlay-rs"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "Overlay de voz nativo para Discord en KDE Plasma Wayland"
 license = "MIT"
@@ -60,6 +60,7 @@ assets = [
     ["assets/icon-64.png", "usr/share/icons/hicolor/64x64/apps/discord-overlay-rs.png", "644"],
     ["config.example.toml", "usr/share/doc/discord-overlay-rs/config.example.toml", "644"],
     ["README.md", "usr/share/doc/discord-overlay-rs/README.md", "644"],
+    ["README.es.md", "usr/share/doc/discord-overlay-rs/README.es.md", "644"],
 ]
 
 [package.metadata.generate-rpm]
@@ -79,6 +80,7 @@ assets = [
     { source = "assets/icon-64.png", dest = "/usr/share/icons/hicolor/64x64/apps/discord-overlay-rs.png", mode = "644" },
     { source = "config.example.toml", dest = "/usr/share/doc/discord-overlay-rs/config.example.toml", mode = "644", doc = true },
     { source = "README.md", dest = "/usr/share/doc/discord-overlay-rs/README.md", mode = "644", doc = true },
+    { source = "README.es.md", dest = "/usr/share/doc/discord-overlay-rs/README.es.md", mode = "644", doc = true },
     { source = "LICENSE", dest = "/usr/share/licenses/discord-overlay-rs/LICENSE", mode = "644", doc = true },
 ]
 

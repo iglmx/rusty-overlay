@@ -80,12 +80,11 @@ Antes de preparar el PR, lee la documentación oficial:
 
 ### 2.1. Bloqueos o riesgos importantes
 
-1. **Localización al inglés.** Flathub exige una localización completa al inglés de
-   la interfaz, el archivo `.desktop`, el metainfo y la documentación visible. Ahora
-   la GUI y el README están en español. Hay dos opciones:
-   - Añadir una traducción al inglés (recomendado).
-   - Solicitar una excepción por ser un proyecto nuevo de un autor no angloparlante;
-     no está garantizada.
+1. **Localización.** Flathub exige una localización completa al inglés de la
+   interfaz, el archivo `.desktop`, el metainfo y la documentación visible. La app ya
+   tiene inglés y español (inglés como base, detección del locale y selector en la
+   GUI), el README principal está en inglés y los `.desktop` incluyen cadenas `[es]`.
+   Mantén las traducciones completas al añadir textos nuevos.
 
 2. **Política de IA.** Debes declarar el uso de IA en el código/documentación. El
    manifiesto de Flatpak que envíes no puede ser generado por IA. No abras el PR ni
@@ -258,7 +257,8 @@ invitación en menos de una semana y mantén el manifiesto actualizado.
 
 1. Revisa nombre/marca, licencia y README.
 2. Publica en GitHub y crea el primer release `v0.1.0`.
-3. Añade inglés a la GUI, desktop y metainfo (o prepara la excepción).
+3. Revisa que cualquier texto nuevo tenga traducción al inglés y actualiza los
+   metadatos AppStream/desktop bilingües.
 4. Prepara el manifiesto Flatpak manualmente y pruébalo con `org.flatpak.Builder`.
 5. Genera `cargo-sources.json`.
 6. Pasa los linters.

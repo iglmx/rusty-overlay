@@ -1,16 +1,20 @@
 [Desktop Entry]
 Type=Application
 Name=Rusty Overlay
-GenericName=Overlay de voz para Discord
-Comment=Overlay ligero de voz para Discord en KDE Wayland
+GenericName=Discord voice overlay
+GenericName[es]=Overlay de voz para Discord
+Comment=Lightweight voice overlay for Discord on KDE Wayland
+Comment[es]=Overlay ligero de voz para Discord en KDE Wayland
 Exec=discord-overlay-rs
 Icon=discord-overlay-rs
 Terminal=false
 Categories=Utility;AudioVideo;
-Keywords=discord;overlay;voz;voice;
+Keywords=discord;overlay;voice;wayland;kde;
+Keywords[es]=discord;overlay;voz;wayland;kde;
 StartupNotify=false
 Actions=Configure;
 
 [Desktop Action Configure]
-Name=Configurar…
+Name=Configure…
+Name[es]=Configurar…
 Exec=discord-overlay-rs --configure

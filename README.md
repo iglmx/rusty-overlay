@@ -1,95 +1,94 @@
 # Rusty Overlay
 
-Rusty Overlay es un overlay de voz nativo para Discord, escrito en Rust y pensado
-para **KDE Plasma Wayland (KWin)**.
+**English** | [Español](README.es.md)
 
-> El binario y los paquetes se llaman `discord-overlay-rs` por compatibilidad.
+A native Discord voice overlay written in Rust for **KDE Plasma Wayland (KWin)**.
+It is event-driven and extremely light: it only draws a frame when the voice state
+changes. No web engines, no heavy toolkits, no fixed-FPS loop.
 
-Es ultraligero y 100 % dirigido por eventos: dibuja un frame solo
-cuando cambia el estado de voz, sin motores web, sin toolkits pesados y sin bucles a
-FPS fijos.
+It includes a **settings window** with a live preview and a **system tray icon**.
+**No Discord application registration is required**: start it, click “Authorize”
+once and you are done.
 
-Incluye **ventana de configuración** con vista previa e **icono de bandeja** para
-controlarlo. **No hay que registrar ninguna aplicación de Discord**: arrancas,
-pulsas «Autorizar» una vez y listo.
+> The binary and packages are named `discord-overlay-rs` for compatibility.
 
-## Características
+## Features
 
-- **Click-through real** mediante `zwlr_layer_shell_v1` en la capa `Overlay`, con
-  `wl_region` de entrada vacía y sin interactividad de teclado. No roba clics ni foco
-  a juegos borderless o fullscreen.
-- **Renderizado bajo demanda** con [`tiny-skia`](https://crates.io/crates/tiny-skia)
-  sobre buffers SHM (`wl_shm`). No hay animaciones ni repintados periódicos.
-- **IPC asíncrono con Discord**: OAuth contra la app pública de StreamKit (o PKCE con
-  una app propia), `SUBSCRIBE` a `VOICE_CHANNEL_SELECT`, `VOICE_STATE_*` y
-  `SPEAKING_START/STOP` con el `channel_id` activo. Sin polling. Si Discord se
-  reinicia, el cliente se reconecta con backoff exponencial.
-- **Avatares cacheados**: cada avatar se descarga, decodifica (PNG), recorta en
-  círculo y escala una sola vez; el renderizador reutiliza la textura.
-- Estados `Idle`, `Speaking`, `Muted` y `Deafened`, con color de aro e insignias.
-- **GUI de configuración** con acordeón (solo una sección abierta a la vez), botones
-  de icono y vista previa en vivo. Se adapta al tamaño de la ventana: dos columnas
-  con vista previa a la derecha en ventanas anchas y disposición apilada en estrechas.
-- **Icono de bandeja** con menú: mostrar/ocultar, configurar, recargar y salir.
-- Soporte de HiDPI usando la escala preferida por el compositor.
+- **Real click-through** using `zwlr_layer_shell_v1` on the `Overlay` layer, with an
+  empty input `wl_region` and no keyboard interactivity. It never steals clicks or
+  focus from borderless/fullscreen games.
+- **Render on demand** with [`tiny-skia`](https://crates.io/crates/tiny-skia) over
+  SHM buffers (`wl_shm`). No animations, no periodic repaints.
+- **Async Discord IPC**: OAuth through the public StreamKit app (or PKCE with your
+  own app), `SUBSCRIBE` to `VOICE_CHANNEL_SELECT`, `VOICE_STATE_*` and
+  `SPEAKING_START/STOP` for the active `channel_id`. No polling. Automatic
+  reconnection with exponential backoff when Discord restarts.
+- **Cached avatars**: each avatar is downloaded, decoded (PNG), circle-cropped and
+  scaled once; the renderer reuses the texture.
+- `Idle`, `Speaking`, `Muted` and `Deafened` states with colored rings and badges.
+- **Settings GUI** with an accordion (only one section open at a time), icon buttons
+  and a live preview. It adapts to the window size and is available in English and
+  Spanish.
+- **Tray icon** with a menu: show/hide, configure, reload and quit.
+- HiDPI support using the compositor’s preferred scale.
 
-## Capturas
+## Screenshots
 
-![Overlay sobre el escritorio](screenshots/overlay.png)
+![Overlay on the desktop](screenshots/overlay.png)
 
-![Ventana de configuración](screenshots/settings.png)
+![Settings window](screenshots/settings.png)
 
-## Requisitos
+## Requirements
 
-- Linux con KDE Plasma en Wayland y KWin (el compositor debe soportar
-  `zwlr_layer_shell_v1`; KWin lo hace).
-- Rust estable reciente (probado con 1.100). No hacen falta cabeceras de Wayland:
-  `wayland-sys` se compila con `dlopen` y carga `libwayland-client` en tiempo de
-  ejecución.
-- Discord Desktop abierto (nativo, Flatpak o Snap; el socket se autodetecta).
-- Para la GUI: soporte OpenGL (lo normal en KDE) y DBus para el icono de bandeja.
+- Linux with KDE Plasma on Wayland and KWin (the compositor must support
+  `zwlr_layer_shell_v1`; KWin does).
+- A recent stable Rust toolchain (tested with 1.100). Wayland headers are not
+  required: `wayland-sys` is built with `dlopen` and loads `libwayland-client` at
+  runtime.
+- Discord Desktop running (native, Flatpak or Snap; the socket is autodetected).
+- For the GUI: OpenGL support (standard on KDE) and DBus for the tray icon.
 
-## Instalar
+## Install
 
 ```bash
-cd discord-overlay-rs
+cd rusty-overlay
 ./install.sh
 ```
 
-Esto compila, instala en `~/.local/bin`, deja los lanzadores en el menú de
-aplicaciones e instala los iconos. Después:
+This compiles the project, installs it into `~/.local/bin`, adds the application
+menu entries and installs the icons. Then:
 
-- Busca **Discord Overlay** en el menú y fíjalo en la barra de tareas/panel.
-- También aparece un lanzador **Configurar Discord Overlay**.
-- El icono de bandeja puede quedar en la **zona oculta** del panel; pulsa la flecha
-  del sistema de bandejas y ancla el icono para tenerlo siempre visible.
+- Search for **Rusty Overlay** in the application menu and pin it to the taskbar.
+- A **Configure Rusty Overlay** launcher is also installed.
+- The tray icon may be placed in the **hidden area** of the panel. Use the tray
+  overflow arrow and pin it to keep it visible.
 
-Arranque automático al iniciar sesión:
+Enable autostart at login:
 
 ```bash
 AUTOSTART=1 ./install.sh
 ```
 
-Para desinstalar: `./uninstall.sh`.
+Uninstall with `./uninstall.sh`.
 
-También puedes ejecutarlo sin instalar:
+You can also run it without installing:
 
 ```bash
 cargo build --release
 ./target/release/discord-overlay-rs
 ```
 
-El proyecto genera **un único ejecutable** (`discord-overlay-rs`) que incluye overlay,
-bandeja y GUI (`--configure`).
+The project builds a **single executable** (`discord-overlay-rs`) containing the
+overlay, the tray icon and the GUI (`--configure`).
 
-### Paquetes nativos (.deb y .rpm)
+### Native packages (.deb and .rpm)
 
 ```bash
 ./packaging/build-packages.sh
 ```
 
-Genera `dist/*.deb` y `dist/*.rpm` con el binario, lanzadores, iconos y documentos.
-Instalación:
+This creates `dist/*.deb` and `dist/*.rpm` with the binary, launchers, icons and
+docs. Install them with:
 
 ```bash
 # Debian / Ubuntu
@@ -99,124 +98,124 @@ sudo apt install ./dist/discord-overlay-rs_*_amd64.deb
 sudo dnf install ./dist/discord-overlay-rs-*.x86_64.rpm
 ```
 
-Para compatibilidad amplia, lo ideal es compilar cada paquete en su distro. El
-workflow [`.github/workflows/packages.yml`](.github/workflows/packages.yml) construye
-`.deb` en Debian 12 (compatible con 13) y `.rpm` en Fedora. Más detalles en
+For the widest compatibility, build each package on its target distribution. The
+workflow [`.github/workflows/packages.yml`](.github/workflows/packages.yml) builds
+the `.deb` on Debian 12 and the `.rpm` on Fedora. See
 [`packaging/README.md`](packaging/README.md).
 
-## Primera ejecución
+## First run
 
-1. Ten Discord Desktop abierto.
-2. Arranca el overlay.
-3. Discord abrirá un diálogo de autorización (aparece como **Discord StreamKit**).
-4. Pulsa **Autorizar**.
-5. El token se guarda en `$XDG_CACHE_HOME/discord-overlay-rs/token.json` con permisos
-   `0600`; no se vuelve a pedir salvo que caduque o lo borres.
+1. Keep Discord Desktop running.
+2. Start the overlay.
+3. Discord opens an authorization dialog (shown as **Discord StreamKit**).
+4. Click **Authorize**.
+5. The token is stored in `$XDG_CACHE_HOME/discord-overlay-rs/token.json` with
+   `0600` permissions. It is not requested again unless it expires or is deleted.
 
-El overlay se oculta cuando no estás en un canal de voz y aparece cuando hay
-participantes. Para cerrarlo, usa «Salir» en la bandeja, `--quit` o `SIGTERM`.
+The overlay hides when you are not in a voice channel and appears when there are
+participants. To close it, use **Quit** in the tray, `--quit` or `SIGTERM`.
 
-## Ventana de configuración
+## Settings window
 
-- Desde la bandeja: **Configurar…**
-- Desde el menú: **Configurar Discord Overlay**
-- Desde terminal: `discord-overlay-rs --configure`
+- From the tray: **Configure…**
+- From the application menu: **Configure Rusty Overlay**
+- From a terminal: `discord-overlay-rs --configure`
 
-La ventana tiene vista previa en vivo y permite cambiar:
+The window has a live preview and lets you change:
 
-- Anclaje (8 posiciones), dirección vertical/horizontal, márgenes.
-- Tamaño de avatar, separación, padding, radio de esquinas y grosor del aro.
-- Nombres: visibilidad, color, tamaño, separación y truncado.
-- Filtro «solo quien habla», opacidad de inactivos, incluir tu avatar, insignias.
-- Colores del panel, borde y de cada estado.
-- Opciones avanzadas de Discord (Application ID, socket, caché del token, olvidar
-  autorización).
+- Anchor (8 positions), vertical/horizontal direction, margins.
+- Avatar size, spacing, padding, corner radius and ring width.
+- Names: visibility, color, size, gap and truncation.
+- “Only speaking” filter, inactive opacity, include your own avatar, badges.
+- Panel/border colors and state colors.
+- Interface language (system, English or Spanish).
+- Advanced Discord options (Application ID, socket, token cache, forget authorization).
 
-Al guardar se escribe la configuración y el overlay en ejecución se recarga solo, sin
-reiniciarlo. La configuración se guarda por defecto en:
+When saving, the configuration is written and the running overlay reloads without a
+restart. The default configuration path is:
 
 ```
 ~/.config/discord-overlay-rs/config.toml
 ```
 
-También puedes editar ese archivo a mano y usar **Recargar configuración** en la
-bandeja, o `discord-overlay-rs --reload`.
+You can also edit the file by hand and use **Reload configuration** in the tray or
+`discord-overlay-rs --reload`.
 
-## Comandos
+## Commands
 
 ```
-discord-overlay-rs                     inicia el overlay
-discord-overlay-rs --configure         abre la GUI
-discord-overlay-rs --toggle            muestra/oculta el overlay en ejecución
-discord-overlay-rs --show / --hide     muestra u oculta
-discord-overlay-rs --reload            recarga config.toml
-discord-overlay-rs --quit              cierra la instancia en ejecución
-discord-overlay-rs --config RUTA       usa otra configuración
+discord-overlay-rs                     start the overlay
+discord-overlay-rs --configure         open the settings GUI
+discord-overlay-rs --toggle            show/hide the running overlay
+discord-overlay-rs --show / --hide     show or hide
+discord-overlay-rs --reload            reload config.toml
+discord-overlay-rs --quit              quit the running instance
+discord-overlay-rs --config PATH       use another configuration file
 ```
 
-Se pueden asignar atajos de teclado de KDE a `--toggle` y `--reload`.
+You can bind KDE shortcuts to `--toggle` and `--reload`.
 
-## Cómo funciona sin registro
+## How it works without registration
 
-En lugar de pedirte que crees una aplicación de Discord, se usa la **Application ID
-pública de StreamKit** (`207646673902501888`), que Discord ya tiene autorizada para
-los scopes `rpc` y `rpc.voice.read`. El código de autorización que devuelve Discord
-se intercambia por un token en el servicio de Discord (`streamkit.discord.com`). Es
-el mismo enfoque que usan Discover y otros overlays de Linux: el token se queda en
-tu equipo.
+Instead of asking you to create a Discord application, Rusty Overlay uses the
+**public StreamKit Application ID** (`207646673902501888`), which Discord has already
+authorized for the `rpc` and `rpc.voice.read` scopes. The authorization code is
+exchanged for a token at Discord’s StreamKit service (`streamkit.discord.com`). This
+is the same approach used by Discover and other Linux overlays; the token stays on
+your machine.
 
-### Modo avanzado: tu propia aplicación
+### Advanced: your own application
 
-Si prefieres no depender de la app de StreamKit:
+If you prefer not to rely on StreamKit:
 
-1. Crea una aplicación en <https://discord.com/developers/applications>.
-2. OAuth2 → Redirects → añade `http://localhost`.
-3. OAuth2 → activa **Public Client**.
-4. App Testers → añádete a ti mismo.
-5. En la GUI, pestaña **Discord (avanzado)**, pon tu Application ID.
+1. Create an application at <https://discord.com/developers/applications>.
+2. OAuth2 → Redirects → add `http://localhost`.
+3. OAuth2 → enable **Public Client**.
+4. App Testers → add yourself.
+5. In the GUI, open **Discord (advanced)** and set your Application ID.
 
-En ese caso se usa OAuth2 + PKCE contra `discord.com` (sin client secret).
+This uses OAuth2 + PKCE against `discord.com` (no client secret).
 
-## Arquitectura
+## Architecture
 
 ```
 src/
-├── main.rs                  overlay + bandeja + comandos CLI
-├── config.rs                TOML, validación, colores y guardado atómico
-├── control.rs               socket local (reload/toggle/quit) y lanzar la GUI
-├── tray.rs                  icono StatusNotifierItem con menú
-├── avatar.rs                descarga/decodificación/escalado + caché de texturas
-├── discord.rs               tipos de dominio y URL de avatares
+├── main.rs                  overlay + tray + CLI
+├── config.rs                TOML, validation, colors, atomic saving
+├── control.rs               local control socket and settings launcher
+├── i18n.rs                  English/Spanish localization
+├── tray.rs                  StatusNotifierItem tray icon
+├── avatar.rs                avatar download/decode/scale + texture cache
+├── discord.rs               domain types and avatar URLs
 ├── discord/
-│   ├── ipc.rs               framing del RPC local y descubrimiento del socket
-│   ├── auth.rs              StreamKit / PKCE, refresh y caché del token
-│   └── client.rs            handshake, autenticación, suscripciones y reconexión
+│   ├── ipc.rs               Discord local RPC framing and socket discovery
+│   ├── auth.rs              StreamKit / PKCE, refresh and token cache
+│   └── client.rs            handshake, auth, subscriptions and reconnection
 ├── overlay/
-│   ├── wayland.rs           layer-shell, SHM, búferes y bucle de eventos
-│   └── renderer.rs          layout y dibujo con tiny-skia + fontdue
-├── settings.rs              GUI (eframe/egui), se inicializa solo con --configure
-└── tray.rs                  icono StatusNotifierItem con menú
+│   ├── wayland.rs           layer-shell, SHM, buffers and event loop
+│   └── renderer.rs          layout and drawing with tiny-skia + fontdue
+└── settings.rs              GUI (eframe/egui), initialized only with --configure
 ```
 
-Hay **un único ejecutable**. La GUI se inicializa únicamente con
-`discord-overlay-rs --configure`; en modo overlay egui/OpenGL no se arrancan. El
-intercambio de configuración se hace por un socket Unix en
-`$XDG_RUNTIME_DIR/discord-overlay-rs`.
+There is a **single executable**. The GUI is only initialized with
+`discord-overlay-rs --configure`; in overlay mode egui/OpenGL are not started. Config
+reloads use a Unix socket in `$XDG_RUNTIME_DIR/discord-overlay-rs`.
 
-Flujo de renderizado:
+Render flow:
 
-1. Tokio conecta al IPC, autentica y se suscribe a los eventos de voz.
-2. Cada cambio se resume en un `Snapshot` completo del canal y se emite solo si
-   cambió.
-3. El `Snapshot` llega por un canal de `calloop` al hilo principal (Wayland).
-4. Se recalcula el layout, se piden avatares que falten y se redibuja **solo si
-   hace falta**. Si el tamaño lógico cambió, se pide un nuevo `configure`.
-5. Cada cambio de estado produce exactamente un commit de Wayland. No hay timers
-   de render ni `tokio::time::interval` en la ruta de dibujo.
+1. Tokio connects to the IPC, authenticates and subscribes to voice events.
+2. Every change is summarized into a full channel `Snapshot`, emitted only if it
+   changed.
+3. The `Snapshot` reaches the main thread (Wayland) through a `calloop` channel.
+4. The layout is recalculated, missing avatars are requested and the surface is
+   redrawn **only if needed**. If the logical size changed, a new configure is
+   requested.
+5. Every state change produces exactly one Wayland commit. There are no render timers
+   or `tokio::time::interval` calls in the drawing path.
 
-El backoff de reconexión usa `tokio::time::sleep`, solo mientras no hay conexión.
+Reconnection backoff uses `tokio::time::sleep`, only while disconnected.
 
-## Verificación
+## Verification
 
 ```bash
 cargo test
@@ -224,19 +223,32 @@ cargo clippy --all-targets
 cargo fmt --check
 ```
 
-Las pruebas cubren framing del IPC, PKCE S256, caché del token con permisos `0600`,
-parseo de eventos de voz, prioridad de estados, layout, máscara circular de avatares,
-composición de píxeles, serialización/guardado de la configuración e icono de
-bandeja.
+Tests cover IPC framing, PKCE S256, token cache permissions, voice event parsing,
+state priority, layout, avatar circle masking, pixel composition, configuration
+serialization/saving and the tray icon.
 
-## Problemas frecuentes
+## Publishing
 
-| Síntoma | Causa / solución |
+See [`docs/PUBLISHING.md`](docs/PUBLISHING.md) for GitHub releases and the Flathub
+submission process, including its requirements and limitations.
+
+## Known limitations
+
+- Depends on Discord Desktop’s local RPC (the browser version is not supported).
+- Discord may change its events or the StreamKit flow; the client logs it and keeps
+  reconnecting.
+- Animated avatars are requested as static PNGs (GIF is not decoded).
+- No animations by design: changes are instant.
+- Designed for KWin/Wayland; other layer-shell compositors may work but are untested.
+
+## Troubleshooting
+
+| Symptom | Cause / solution |
 | --- | --- |
-| No aparece el diálogo de autorización | Abre Discord Desktop y arranca el overlay con Discord ya iniciado. |
-| El icono de bandeja no se ve | Puede estar en la zona oculta del panel; usa la flecha del sistema de bandejas y ancla el icono. |
-| `--configure` no abre nada | Recompila con las features por defecto (`cargo build --release`); la GUI está en el mismo binario. |
-| «Discord rechazó la autorización de StreamKit» | Acepta el diálogo dentro de Discord; si no aparece, usa tu propia Application ID. |
-| No aparecen participantes | Debes estar en un canal de voz antes de arrancar o mientras corre el overlay. |
-| Quiero volver a autorizar | GUI → Discord (avanzado) → **Olvidar autorización**, o borra el token cacheado. |
-| `invalid_client` en modo app propia | Activa **Public Client** en OAuth2. |
+| No authorization dialog | Open Discord Desktop and start the overlay while Discord is running. |
+| Tray icon is missing | It may be in the panel’s hidden area; use the tray overflow arrow and pin it. |
+| `--configure` opens nothing | Rebuild with default features (`cargo build --release`); the GUI is in the same binary. |
+| “Discord rejected the StreamKit authorization” | Accept the dialog in Discord; if it does not appear, use your own Application ID. |
+| No participants | You must be in a voice channel before starting or while the overlay runs. |
+| Want to authorize again | GUI → Discord (advanced) → **Forget authorization**, or delete the cached token. |
+| `invalid_client` with your own app | Enable **Public Client** in OAuth2. |

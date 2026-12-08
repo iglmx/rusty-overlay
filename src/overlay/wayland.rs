@@ -31,6 +31,7 @@ use super::renderer::{Layout, Renderer};
 use crate::avatar::{AvatarImage, AvatarKey, AvatarRequest};
 use crate::config::Config;
 use crate::discord::{AppEvent, ControlCommand, Participant, Snapshot};
+use crate::i18n;
 
 delegate_compositor!(OverlayApp);
 delegate_shm!(OverlayApp);
@@ -280,6 +281,7 @@ impl OverlayApp {
 
         self.config = config;
         self.renderer = renderer;
+        i18n::init(&self.config.ui.language);
         self.rebuild_layout();
         self.sync_surface();
     }

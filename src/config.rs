@@ -9,6 +9,8 @@ use std::str::FromStr;
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 
+use crate::i18n;
+
 /// Color RGBA de 8 bits. Se escribe en TOML como `"#rrggbb"` o `"#rrggbbaa"`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Rgba {
@@ -289,12 +291,28 @@ impl Default for StateConfig {
     }
 }
 
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(default)]
+pub struct UiConfig {
+    /// `auto` (locale del sistema), `en` o `es`.
+    pub language: String,
+}
+
+impl Default for UiConfig {
+    fn default() -> Self {
+        Self {
+            language: "auto".to_owned(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize, Default)]
 #[serde(default)]
 pub struct Config {
     pub discord: DiscordConfig,
     pub overlay: OverlayConfig,
     pub state: StateConfig,
+    pub ui: UiConfig,
 }
 
 impl Config {
@@ -348,13 +366,16 @@ impl Config {
 
     pub fn validate_client_id(&self) -> Result<String> {
         let Some(client_id) = self.discord.resolved_client_id() else {
-            bail!(
-                "discord.client_id está vacío: deja el ID de StreamKit \
-                 ({STREAMKIT_CLIENT_ID}) o pon tu propia Application ID"
-            );
+            bail!(i18n::t(
+                "discord.client_id is empty: keep the StreamKit ID or set your own Application ID",
+                "discord.client_id está vacío: deja el ID de StreamKit o pon tu propia Application ID"
+            ));
         };
         if !client_id.chars().all(|c| c.is_ascii_digit()) || client_id.len() < 15 {
-            bail!("discord.client_id debe ser numérico (Application ID de Discord)");
+            bail!(i18n::t(
+                "discord.client_id must be numeric (Discord Application ID)",
+                "discord.client_id debe ser numérico (Application ID de Discord)"
+            ));
         }
         Ok(client_id)
     }
@@ -534,6 +555,7 @@ mod tests {
             config.discord.resolved_client_id().as_deref(),
             Some(STREAMKIT_CLIENT_ID)
         );
+        assert_eq!(config.ui.language, "auto");
         assert!(config.validate_client_id().is_ok());
     }
 

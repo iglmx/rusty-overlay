@@ -9,6 +9,7 @@ use discord_overlay_rs::avatar;
 use discord_overlay_rs::config::{self, Config};
 use discord_overlay_rs::control;
 use discord_overlay_rs::discord;
+use discord_overlay_rs::i18n;
 use discord_overlay_rs::overlay;
 use discord_overlay_rs::tray;
 
@@ -19,6 +20,7 @@ fn main() -> Result<()> {
         env_logger::Env::default().default_filter_or("warn,discord_overlay_rs=info"),
     )
     .init();
+    i18n::init("auto");
 
     let cli = parse_args()?;
 
@@ -33,8 +35,8 @@ fn main() -> Result<()> {
             {
                 let _ = path;
                 bail!(
-                    "este binario se compiló sin GUI; recompila con `--features gui` \
-                     (o sin --no-default-features)"
+                    "this binary was built without the GUI; rebuild with `--features gui` \
+                     (or without --no-default-features)"
                 );
             }
         }
@@ -69,6 +71,7 @@ fn main() -> Result<()> {
         config
     };
     config.validate_client_id()?;
+    i18n::init(&config.ui.language);
 
     let (event_tx, event_rx) = calloop::channel::channel();
     let (avatar_tx, avatar_rx) = tokio::sync::mpsc::unbounded_channel();
@@ -137,25 +140,7 @@ fn parse_args() -> Result<Cli> {
             "--reload" => mode = Mode::Command("reload"),
             "--quit" => mode = Mode::Command("quit"),
             "--help" | "-h" => {
-                println!(
-                    "discord-overlay-rs {}\n\n\
-                     Uso:\n  \
-                       discord-overlay-rs [--config RUTA]           Inicia el overlay\n  \
-                       discord-overlay-rs --configure [--config RUTA]  Abre la configuración\n  \
-                       discord-overlay-rs --toggle|--show|--hide|--reload|--quit\n\n\
-                     Sin config.toml usa la aplicación pública de StreamKit: no hace falta\n\
-                     registrar una aplicación de Discord.\n\n\
-                     Opciones:\n  \
-                       -c, --config RUTA  Archivo TOML de configuración\n  \
-                       --configure        Abre la ventana de configuración\n  \
-                       --toggle           Muestra u oculta el overlay en ejecución\n  \
-                       --show/--hide      Muestra u oculta el overlay\n  \
-                       --reload           Recarga config.toml en la instancia en ejecución\n  \
-                       --quit             Cierra la instancia en ejecución\n  \
-                       -h, --help         Muestra esta ayuda\n  \
-                       -V, --version      Muestra la versión",
-                    env!("CARGO_PKG_VERSION")
-                );
+                print_help();
                 std::process::exit(0);
             }
             "--version" | "-V" => {
@@ -163,7 +148,13 @@ fn parse_args() -> Result<Cli> {
                 std::process::exit(0);
             }
             other if other.starts_with('-') => {
-                bail!("opción desconocida: {other} (usa --help)");
+                bail!(
+                    "{}: {other}",
+                    i18n::t(
+                        "unknown option (use --help)",
+                        "opción desconocida (usa --help)"
+                    )
+                );
             }
             other => {
                 path = Some(PathBuf::from(other));
@@ -177,4 +168,47 @@ fn parse_args() -> Result<Cli> {
         explicit_config,
         mode,
     })
+}
+
+fn print_help() {
+    let version = env!("CARGO_PKG_VERSION");
+    if i18n::current() == i18n::Lang::Spanish {
+        println!(
+            "discord-overlay-rs {version}\n\n\
+             Uso:\n  \
+               discord-overlay-rs [--config RUTA]              Inicia el overlay\n  \
+               discord-overlay-rs --configure [--config RUTA]  Abre la configuración\n  \
+               discord-overlay-rs --toggle|--show|--hide|--reload|--quit\n\n\
+             Sin config.toml usa la aplicación pública de StreamKit: no hace falta\n\
+             registrar una aplicación de Discord.\n\n\
+             Opciones:\n  \
+               -c, --config RUTA  Archivo TOML de configuración\n  \
+               --configure        Abre la ventana de configuración\n  \
+               --toggle           Muestra u oculta el overlay en ejecución\n  \
+               --show/--hide      Muestra u oculta el overlay\n  \
+               --reload           Recarga config.toml en la instancia en ejecución\n  \
+               --quit             Cierra la instancia en ejecución\n  \
+               -h, --help         Muestra esta ayuda\n  \
+               -V, --version      Muestra la versión"
+        );
+    } else {
+        println!(
+            "discord-overlay-rs {version}\n\n\
+             Usage:\n  \
+               discord-overlay-rs [--config PATH]              Start the overlay\n  \
+               discord-overlay-rs --configure [--config PATH]  Open the settings window\n  \
+               discord-overlay-rs --toggle|--show|--hide|--reload|--quit\n\n\
+             Without config.toml it uses the public StreamKit app: no Discord\n\
+             application registration is required.\n\n\
+             Options:\n  \
+               -c, --config PATH  TOML configuration file\n  \
+               --configure        Open the settings window\n  \
+               --toggle           Show or hide the running overlay\n  \
+               --show/--hide      Show or hide the overlay\n  \
+               --reload           Reload config.toml in the running instance\n  \
+               --quit             Quit the running instance\n  \
+               -h, --help         Show this help\n  \
+               -V, --version      Show the version"
+        );
+    }
 }

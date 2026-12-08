@@ -1,56 +1,57 @@
-# Configuración de discord-overlay-rs
+# Rusty Overlay configuration
 #
-# Todo es opcional. Lo normal es usar la GUI (icono de bandeja → Configurar…).
-# Este archivo se guarda en ~/.config/discord-overlay-rs/config.toml.
-# Copiarlo aquí solo es necesario si quieres partir de estos valores a mano.
+# Everything is optional. The normal way to change settings is the GUI
+# (tray icon -> Configure...). This file lives at:
+#   ~/.config/discord-overlay-rs/config.toml
+# Copy it there only if you want to start from these values by hand.
 
 [discord]
-# Application ID de Discord.
+# Discord Application ID.
 #
-# Déjalo así para usar la aplicación pública de StreamKit: Discord ya la tiene
-# autorizada para leer el estado de voz, así que solo hay que pulsar "Autorizar"
-# la primera vez y no hay que registrar ninguna aplicación.
+# Keep this value to use the public StreamKit app: Discord already authorized it
+# for voice state access, so no application registration is required. Just click
+# "Authorize" once.
 client_id = "207646673902501888"
 
-# La primera vez Discord mostrará un diálogo de autorización. El token se guarda
-# en $XDG_CACHE_HOME/discord-overlay-rs/token.json con permisos 0600.
+# On first start Discord shows an authorization dialog. The token is stored at
+# $XDG_CACHE_HOME/discord-overlay-rs/token.json with 0600 permissions.
 #
-# MODO AVANZADO: si prefieres una aplicación propia, cambia client_id por tu
-# Application ID, activa "Public Client" en OAuth2, añade el redirect
-# "http://localhost" y date de alta en App Testers. Se usará OAuth2 + PKCE.
+# ADVANCED: to use your own application, set your Application ID here, enable
+# "Public Client" in OAuth2, add the redirect "http://localhost" and add yourself
+# under App Testers. OAuth2 + PKCE will be used.
 # redirect_uri = "http://localhost"
 
-# Ruta explícita al socket del RPC de Discord. Normalmente se autodetecta
-# ($XDG_RUNTIME_DIR/discord-ipc-N, Flatpak y Snap). Descomenta solo si hace falta.
+# Explicit path to the Discord RPC socket. Usually autodetected
+# ($XDG_RUNTIME_DIR/discord-ipc-N, Flatpak and Snap).
 # socket_path = "/run/user/1000/discord-ipc-0"
 
-# Ruta alternativa del token OAuth. Bórralo para forzar nueva autorización.
-# token_path = "/home/tu-usuario/.cache/discord-overlay-rs/token.json"
+# Alternative OAuth token cache path. Delete it to force reauthorization.
+# token_path = "/home/you/.cache/discord-overlay-rs/token.json"
 
-# Backoff de reconexión si Discord se reinicia. No afecta al renderizado.
+# Reconnection backoff when Discord restarts. Does not affect rendering.
 reconnect_min_ms = 500
 reconnect_max_ms = 15000
 
 [overlay]
-# Anclaje en pantalla: top-left, top-center, top-right,
+# Screen anchor: top-left, top-center, top-right,
 # bottom-left, bottom-center, bottom-right, left-center, right-center.
 anchor = "top-right"
 
-# Márgenes en píxeles lógicos respecto al borde anclado.
+# Margins in logical pixels from the anchored edge.
 margin_x = 24
 margin_y = 24
 
-# vertical (lista) u horizontal (fila).
+# vertical (list) or horizontal (row).
 direction = "vertical"
 
-# Tamaño lógico del avatar. El búfer se genera a la escala del monitor.
+# Logical avatar size. The buffer is rendered at the monitor's scale.
 avatar_size = 48
 spacing = 8
 padding = 10
 corner_radius = 14
 ring_width = 3
 
-# Colores en formato #rgb, #rrggbb o #rrggbbaa (alfa incluido).
+# Colors as #rgb, #rrggbb or #rrggbbaa (alpha included).
 background = "#1e1f22d2"
 border_color = "#ffffff1a"
 border_width = 1
@@ -59,30 +60,35 @@ show_names = true
 name_color = "#f2f3f5"
 name_font_size = 14.0
 name_gap = 10
-# Truncado por número de caracteres (se añade "…").
+# Truncate names to this many characters (an ellipsis is appended).
 max_name_chars = 22
 
-# Fuente TTF/OTF. Si se omite se autodetecta Noto Sans / DejaVu Sans.
+# TTF/OTF font. If omitted, Noto Sans / DejaVu Sans is autodetected.
 # font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 
-# Si true, el overlay solo muestra a quien está hablando (y se oculta si nadie habla).
+# If true, only the person currently speaking is shown (and the overlay hides
+# when nobody is speaking).
 only_speaking = false
 
-# Opacidad de los participantes en estado Idle.
+# Opacity of participants in the Idle state.
 inactive_opacity = 0.55
 
-# Incluir tu propio avatar en la lista.
+# Include your own avatar in the list.
 include_self = true
 
-# Insignias de micrófono/auriculares silenciados.
+# Mute/deafen badges.
 show_badges = true
 
-# Límite defensivo de filas para no asignar búferes enormes.
+# Defensive row limit to avoid huge buffers.
 max_participants = 32
 
 [state]
-# Color del aro/borde de cada estado.
+# Ring/border color for each state.
 idle = "#80848e"
 speaking = "#23a55a"
 muted = "#f23f43"
 deafened = "#f0b232"
+
+[ui]
+# Interface language: "auto" (system locale), "en" or "es".
+language = "auto"

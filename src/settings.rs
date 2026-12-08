@@ -12,6 +12,7 @@ use eframe::egui::{self, Align, Align2, Color32, FontId, Layout, RichText, Sense
 
 use crate::config::{Anchor, Config, Direction, Rgba, STREAMKIT_CLIENT_ID};
 use crate::control;
+use crate::i18n;
 
 /// Abre la ventana de configuración y bloquea hasta que se cierra.
 pub fn run(path: PathBuf) -> Result<()> {
@@ -21,34 +22,46 @@ pub fn run(path: PathBuf) -> Result<()> {
         (
             config,
             Status::info(format!(
-                "{} aún no existe; se creará al guardar.",
-                path.display()
+                "{} {}",
+                path.display(),
+                i18n::t(
+                    "does not exist yet; it will be created when you save.",
+                    "aún no existe; se creará al guardar."
+                )
             )),
         )
     } else {
         match Config::load(&path) {
-            Ok(config) => (config, Status::info("Configuración cargada.")),
+            Ok(config) => (
+                config,
+                Status::info(i18n::t("Configuration loaded.", "Configuración cargada.")),
+            ),
             Err(error) => {
                 let mut config = Config::default();
                 config.sanitize();
                 (
                     config,
                     Status::error(format!(
-                        "No se pudo leer {}: {error:#}\nSe muestran valores por defecto.",
-                        path.display()
+                        "{} {}: {error:#}\n{}",
+                        i18n::t("Could not read", "No se pudo leer"),
+                        path.display(),
+                        i18n::t("Showing defaults.", "Se muestran valores por defecto.")
                     )),
                 )
             }
         }
     };
 
+    i18n::init(&config.ui.language);
+
     let app_id = std::env::var("DISCORD_OVERLAY_APP_ID")
         .ok()
         .filter(|value| !value.trim().is_empty())
         .unwrap_or_else(|| "discord-overlay-settings".to_owned());
+    let title = i18n::t("Configure Rusty Overlay", "Configurar Rusty Overlay");
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("Configurar Rusty Overlay")
+            .with_title(title)
             .with_app_id(app_id)
             .with_inner_size([760.0, 800.0])
             .with_min_inner_size([480.0, 520.0])
@@ -57,11 +70,11 @@ pub fn run(path: PathBuf) -> Result<()> {
     };
 
     eframe::run_native(
-        "Configurar Rusty Overlay",
+        title,
         options,
         Box::new(move |cc| Ok(Box::new(SettingsApp::new(cc, config, path, status)))),
     )
-    .map_err(|error| anyhow::anyhow!("no se pudo abrir la ventana de configuración: {error}"))
+    .map_err(|error| anyhow::anyhow!("could not open settings window: {error}"))
 }
 
 struct SettingsApp {
@@ -96,7 +109,11 @@ impl SettingsApp {
         if let Some(font) = &self.config.overlay.font_path {
             if !font.is_file() {
                 self.status = Status::error(format!(
-                    "La fuente configurada no existe: {}",
+                    "{}: {}",
+                    i18n::t(
+                        "The configured font does not exist",
+                        "La fuente configurada no existe"
+                    ),
                     font.display()
                 ));
                 return;
@@ -105,20 +122,30 @@ impl SettingsApp {
         match Config::save(&self.path, &self.config) {
             Ok(()) => match control::send("reload") {
                 Ok(()) => {
-                    self.status = Status::info(
-                        "Guardado y aplicado al overlay. Los cambios de Discord \
-                         (Application ID, socket o token) requieren reiniciar el overlay.",
-                    );
+                    self.status = Status::info(i18n::t(
+                        "Saved and applied. Discord changes (Application ID, socket or token) \
+                         require restarting the overlay.",
+                        "Guardado y aplicado. Los cambios de Discord (Application ID, socket o \
+                         token) requieren reiniciar el overlay.",
+                    ));
                 }
                 Err(_) => {
                     self.status = Status::info(format!(
-                        "Guardado en {}. El overlay no está abierto; se aplicará al iniciarlo.",
-                        self.path.display()
+                        "{}{}: {}",
+                        i18n::t("Saved to ", "Guardado en "),
+                        self.path.display(),
+                        i18n::t(
+                            "the overlay is not running; it will be applied on start",
+                            "el overlay no está abierto; se aplicará al iniciarlo"
+                        )
                     ));
                 }
             },
             Err(error) => {
-                self.status = Status::error(format!("No se pudo guardar: {error:#}"));
+                self.status = Status::error(format!(
+                    "{}: {error:#}",
+                    i18n::t("Could not save", "No se pudo guardar")
+                ));
             }
         }
     }
@@ -127,10 +154,17 @@ impl SettingsApp {
         match Config::load(&self.path) {
             Ok(config) => {
                 self.config = config;
-                self.status = Status::info("Configuración recargada desde disco.");
+                i18n::init(&self.config.ui.language);
+                self.status = Status::info(i18n::t(
+                    "Configuration reloaded from disk.",
+                    "Configuración recargada desde disco.",
+                ));
             }
             Err(error) => {
-                self.status = Status::error(format!("No se pudo recargar: {error:#}"));
+                self.status = Status::error(format!(
+                    "{}: {error:#}",
+                    i18n::t("Could not reload", "No se pudo recargar")
+                ));
             }
         }
     }
@@ -139,8 +173,11 @@ impl SettingsApp {
         let mut config = Config::default();
         config.sanitize();
         self.config = config;
-        self.status =
-            Status::info("Valores por defecto restaurados; pulsa Guardar para aplicarlos.");
+        i18n::init(&self.config.ui.language);
+        self.status = Status::info(i18n::t(
+            "Defaults restored; press Save to apply them.",
+            "Valores por defecto restaurados; pulsa Guardar para aplicarlos.",
+        ));
     }
 
     fn forget_token(&mut self) {
@@ -148,15 +185,26 @@ impl SettingsApp {
         match std::fs::remove_file(&path) {
             Ok(()) => {
                 self.status = Status::info(format!(
-                    "Token borrado ({}). Reinicia el overlay para que pida autorización.",
-                    path.display()
+                    "{} ({}). {}",
+                    i18n::t("Token deleted", "Token borrado"),
+                    path.display(),
+                    i18n::t(
+                        "Restart the overlay to request authorization again.",
+                        "Reinicia el overlay para que pida autorización."
+                    )
                 ));
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                self.status = Status::info("No había ningún token cacheado.");
+                self.status = Status::info(i18n::t(
+                    "There was no cached token.",
+                    "No había ningún token cacheado.",
+                ));
             }
             Err(error) => {
-                self.status = Status::error(format!("No se pudo borrar el token: {error}"));
+                self.status = Status::error(format!(
+                    "{}: {error}",
+                    i18n::t("Could not delete the token", "No se pudo borrar el token")
+                ));
             }
         }
     }
@@ -177,6 +225,7 @@ impl SettingsApp {
                     Section::Behavior => self.ui_behavior(ui),
                     Section::Colors => self.ui_colors(ui),
                     Section::Discord => self.ui_discord(ui),
+                    Section::Interface => self.ui_interface(ui),
                 });
                 ui.add_space(10.0);
             }
@@ -189,7 +238,7 @@ impl SettingsApp {
             .num_columns(2)
             .spacing([16.0, 8.0])
             .show(ui, |ui| {
-                ui.label("Anclaje");
+                ui.label(i18n::t("Anchor", "Anclaje"));
                 egui::ComboBox::from_id_salt("anchor")
                     .selected_text(anchor_label(overlay.anchor))
                     .show_ui(ui, |ui| {
@@ -203,24 +252,24 @@ impl SettingsApp {
                     });
                 ui.end_row();
 
-                ui.label("Dirección");
+                ui.label(i18n::t("Direction", "Dirección"));
                 egui::ComboBox::from_id_salt("direction")
                     .selected_text(direction_label(overlay.direction))
                     .show_ui(ui, |ui| {
                         ui.selectable_value(
                             &mut overlay.direction,
                             Direction::Vertical,
-                            "Vertical (lista)",
+                            i18n::t("Vertical (list)", "Vertical (lista)"),
                         );
                         ui.selectable_value(
                             &mut overlay.direction,
                             Direction::Horizontal,
-                            "Horizontal (fila)",
+                            i18n::t("Horizontal (row)", "Horizontal (fila)"),
                         );
                     });
                 ui.end_row();
 
-                ui.label("Margen X");
+                ui.label(i18n::t("Margin X", "Margen X"));
                 ui.add(
                     egui::DragValue::new(&mut overlay.margin_x)
                         .range(-4096..=4096)
@@ -228,7 +277,7 @@ impl SettingsApp {
                 );
                 ui.end_row();
 
-                ui.label("Margen Y");
+                ui.label(i18n::t("Margin Y", "Margen Y"));
                 ui.add(
                     egui::DragValue::new(&mut overlay.margin_y)
                         .range(-4096..=4096)
@@ -236,7 +285,7 @@ impl SettingsApp {
                 );
                 ui.end_row();
 
-                ui.label("Tamaño del avatar");
+                ui.label(i18n::t("Avatar size", "Tamaño del avatar"));
                 ui.add(
                     egui::DragValue::new(&mut overlay.avatar_size)
                         .range(16..=256)
@@ -244,7 +293,7 @@ impl SettingsApp {
                 );
                 ui.end_row();
 
-                ui.label("Separación entre filas");
+                ui.label(i18n::t("Row spacing", "Separación entre filas"));
                 ui.add(
                     egui::DragValue::new(&mut overlay.spacing)
                         .range(0..=256)
@@ -252,7 +301,7 @@ impl SettingsApp {
                 );
                 ui.end_row();
 
-                ui.label("Padding interior");
+                ui.label(i18n::t("Inner padding", "Padding interior"));
                 ui.add(
                     egui::DragValue::new(&mut overlay.padding)
                         .range(0..=256)
@@ -260,7 +309,7 @@ impl SettingsApp {
                 );
                 ui.end_row();
 
-                ui.label("Radio de esquina");
+                ui.label(i18n::t("Corner radius", "Radio de esquina"));
                 ui.add(
                     egui::DragValue::new(&mut overlay.corner_radius)
                         .range(0..=256)
@@ -268,7 +317,7 @@ impl SettingsApp {
                 );
                 ui.end_row();
 
-                ui.label("Grosor del aro");
+                ui.label(i18n::t("Ring width", "Grosor del aro"));
                 ui.add(
                     egui::DragValue::new(&mut overlay.ring_width)
                         .range(1..=16)
@@ -276,7 +325,7 @@ impl SettingsApp {
                 );
                 ui.end_row();
 
-                ui.label("Máximo de participantes");
+                ui.label(i18n::t("Max participants", "Máximo de participantes"));
                 ui.add(egui::DragValue::new(&mut overlay.max_participants).range(1..=64));
                 ui.end_row();
             });
@@ -284,14 +333,21 @@ impl SettingsApp {
 
     fn ui_text(&mut self, ui: &mut egui::Ui) {
         let overlay = &mut self.config.overlay;
-        ui.checkbox(&mut overlay.show_names, "Mostrar nombres");
+        ui.checkbox(
+            &mut overlay.show_names,
+            i18n::t("Show names", "Mostrar nombres"),
+        );
         ui.add_enabled_ui(overlay.show_names, |ui| {
-            color_row(ui, "Color del nombre", &mut overlay.name_color);
+            color_row(
+                ui,
+                i18n::t("Name color", "Color del nombre"),
+                &mut overlay.name_color,
+            );
             egui::Grid::new("text_grid")
                 .num_columns(2)
                 .spacing([16.0, 8.0])
                 .show(ui, |ui| {
-                    ui.label("Tamaño de fuente");
+                    ui.label(i18n::t("Font size", "Tamaño de fuente"));
                     ui.add(
                         egui::DragValue::new(&mut overlay.name_font_size)
                             .range(6.0..=72.0)
@@ -300,7 +356,7 @@ impl SettingsApp {
                     );
                     ui.end_row();
 
-                    ui.label("Separación avatar/nombre");
+                    ui.label(i18n::t("Avatar/name gap", "Separación avatar/nombre"));
                     ui.add(
                         egui::DragValue::new(&mut overlay.name_gap)
                             .range(0..=256)
@@ -308,12 +364,12 @@ impl SettingsApp {
                     );
                     ui.end_row();
 
-                    ui.label("Máximo de caracteres");
+                    ui.label(i18n::t("Max characters", "Máximo de caracteres"));
                     ui.add(egui::DragValue::new(&mut overlay.max_name_chars).range(1..=128));
                     ui.end_row();
                 });
 
-            ui.label("Fuente TTF/OTF");
+            ui.label(i18n::t("TTF/OTF font", "Fuente TTF/OTF"));
             let mut font_text = overlay
                 .font_path
                 .as_ref()
@@ -322,7 +378,10 @@ impl SettingsApp {
             if ui
                 .add(
                     egui::TextEdit::singleline(&mut font_text)
-                        .hint_text("Detección automática (Noto/DejaVu)")
+                        .hint_text(i18n::t(
+                            "Auto-detect (Noto/DejaVu)",
+                            "Detección automática (Noto/DejaVu)",
+                        ))
                         .desired_width(f32::INFINITY),
                 )
                 .changed()
@@ -340,28 +399,45 @@ impl SettingsApp {
         let overlay = &mut self.config.overlay;
         ui.checkbox(
             &mut overlay.only_speaking,
-            "Mostrar solo a quien está hablando",
+            i18n::t(
+                "Show only the person speaking",
+                "Mostrar solo a quien está hablando",
+            ),
         );
-        ui.checkbox(&mut overlay.include_self, "Incluir mi propio avatar");
+        ui.checkbox(
+            &mut overlay.include_self,
+            i18n::t("Include my own avatar", "Incluir mi propio avatar"),
+        );
         ui.checkbox(
             &mut overlay.show_badges,
-            "Mostrar insignias de mute/ensordecido",
+            i18n::t(
+                "Show mute/deafen badges",
+                "Mostrar insignias de mute/ensordecido",
+            ),
         );
         ui.add(
             egui::Slider::new(&mut overlay.inactive_opacity, 0.0..=1.0)
-                .text("Opacidad de inactivos"),
+                .text(i18n::t("Inactive opacity", "Opacidad de inactivos")),
         );
     }
 
     fn ui_colors(&mut self, ui: &mut egui::Ui) {
         let overlay = &mut self.config.overlay;
-        color_row(ui, "Fondo del panel", &mut overlay.background);
-        color_row(ui, "Borde del panel", &mut overlay.border_color);
+        color_row(
+            ui,
+            i18n::t("Panel background", "Fondo del panel"),
+            &mut overlay.background,
+        );
+        color_row(
+            ui,
+            i18n::t("Panel border", "Borde del panel"),
+            &mut overlay.border_color,
+        );
         egui::Grid::new("border_grid")
             .num_columns(2)
             .spacing([16.0, 8.0])
             .show(ui, |ui| {
-                ui.label("Grosor del borde");
+                ui.label(i18n::t("Border width", "Grosor del borde"));
                 ui.add(
                     egui::DragValue::new(&mut overlay.border_width)
                         .range(0..=16)
@@ -371,19 +447,69 @@ impl SettingsApp {
             });
 
         ui.add_space(6.0);
-        ui.label(RichText::new("Estados").strong());
-        color_row(ui, "Inactivo", &mut self.config.state.idle);
-        color_row(ui, "Hablando", &mut self.config.state.speaking);
-        color_row(ui, "Muteado", &mut self.config.state.muted);
-        color_row(ui, "Ensordecido", &mut self.config.state.deafened);
+        ui.label(RichText::new(i18n::t("States", "Estados")).strong());
+        color_row(ui, i18n::t("Idle", "Inactivo"), &mut self.config.state.idle);
+        color_row(
+            ui,
+            i18n::t("Speaking", "Hablando"),
+            &mut self.config.state.speaking,
+        );
+        color_row(
+            ui,
+            i18n::t("Muted", "Muteado"),
+            &mut self.config.state.muted,
+        );
+        color_row(
+            ui,
+            i18n::t("Deafened", "Ensordecido"),
+            &mut self.config.state.deafened,
+        );
+    }
+
+    fn ui_interface(&mut self, ui: &mut egui::Ui) {
+        ui.label(i18n::t("Language", "Idioma"));
+        egui::ComboBox::from_id_salt("language")
+            .selected_text(language_label(&self.config.ui.language))
+            .show_ui(ui, |ui| {
+                for (value, english, spanish) in [
+                    ("auto", "System (auto)", "Sistema (auto)"),
+                    ("en", "English", "English"),
+                    ("es", "Español", "Español"),
+                ] {
+                    if ui
+                        .selectable_value(
+                            &mut self.config.ui.language,
+                            value.to_owned(),
+                            i18n::t(english, spanish),
+                        )
+                        .changed()
+                    {
+                        i18n::init(&self.config.ui.language);
+                        self.status = Status::info(i18n::t(
+                            "Language changed. Restart the overlay to update the tray menu.",
+                            "Idioma cambiado. Reinicia el overlay para actualizar el menú de bandeja.",
+                        ));
+                    }
+                }
+            });
+        ui.label(
+            RichText::new(i18n::t(
+                "The tray menu updates after the overlay reloads.",
+                "El menú de bandeja se actualiza al recargar el overlay.",
+            ))
+            .small()
+            .weak(),
+        );
     }
 
     fn ui_discord(&mut self, ui: &mut egui::Ui) {
         ui.label(
-            RichText::new(
+            RichText::new(i18n::t(
+                "The public StreamKit app is used by default: no registration is required. \
+                 If you set your own Application ID, OAuth2 + PKCE will be used.",
                 "Por defecto se usa la app pública de StreamKit: no hay que registrar nada. \
                  Si pones tu propia Application ID se usará OAuth2 + PKCE.",
-            )
+            ))
             .small()
             .weak(),
         );
@@ -394,17 +520,29 @@ impl SettingsApp {
                 .desired_width(f32::INFINITY),
         );
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Usar StreamKit").clicked() {
+            if ui
+                .button(i18n::t("Use StreamKit", "Usar StreamKit"))
+                .clicked()
+            {
                 self.config.discord.client_id = STREAMKIT_CLIENT_ID.to_owned();
-                self.status = Status::info("Application ID de StreamKit restaurada.");
+                self.status = Status::info(i18n::t(
+                    "StreamKit Application ID restored.",
+                    "Application ID de StreamKit restaurada.",
+                ));
             }
-            if ui.button("Olvidar autorización").clicked() {
+            if ui
+                .button(i18n::t("Forget authorization", "Olvidar autorización"))
+                .clicked()
+            {
                 self.forget_token();
             }
         });
 
         ui.add_space(6.0);
-        ui.label("Redirect URI (solo app propia)");
+        ui.label(i18n::t(
+            "Redirect URI (own app only)",
+            "Redirect URI (solo app propia)",
+        ));
         ui.add(
             egui::TextEdit::singleline(&mut self.config.discord.redirect_uri)
                 .desired_width(f32::INFINITY),
@@ -412,15 +550,18 @@ impl SettingsApp {
 
         optional_path_row(
             ui,
-            "Socket IPC",
+            i18n::t("IPC socket", "Socket IPC"),
             &mut self.config.discord.socket_path,
-            "Autodetección",
+            i18n::t("Autodetect", "Autodetección"),
         );
         optional_path_row(
             ui,
-            "Caché del token",
+            i18n::t("Token cache", "Caché del token"),
             &mut self.config.discord.token_path,
-            "Por defecto en $XDG_CACHE_HOME",
+            i18n::t(
+                "Defaults to $XDG_CACHE_HOME",
+                "Por defecto en $XDG_CACHE_HOME",
+            ),
         );
     }
 
@@ -531,7 +672,7 @@ impl SettingsApp {
         painter.text(
             egui::pos2(backdrop.left() + 12.0, backdrop.bottom() - 9.0),
             Align2::LEFT_BOTTOM,
-            "Hablando / inactivo",
+            i18n::t("Speaking / inactive", "Hablando / inactivo"),
             FontId::proportional(11.0),
             Color32::from_gray(170),
         );
@@ -548,24 +689,38 @@ impl eframe::App for SettingsApp {
             ui.add_space(6.0);
             ui.horizontal(|ui| {
                 ui.heading("Rusty Overlay");
-                ui.label(RichText::new("Configuración").weak());
+                ui.label(RichText::new(i18n::t("Settings", "Configuración")).weak());
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if icon_button(ui, "×", "Cerrar").clicked() {
+                    if icon_button(ui, "×", i18n::t("Close", "Cerrar")).clicked() {
                         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                     }
-                    if icon_button(ui, "💾", "Guardar y aplicar (Ctrl+S)").clicked() {
+                    if icon_button(
+                        ui,
+                        "💾",
+                        i18n::t("Save and apply (Ctrl+S)", "Guardar y aplicar (Ctrl+S)"),
+                    )
+                    .clicked()
+                    {
                         self.save();
                     }
-                    if icon_button(ui, "⟳", "Recargar desde disco").clicked() {
+                    if icon_button(ui, "⟳", i18n::t("Reload from disk", "Recargar desde disco"))
+                        .clicked()
+                    {
                         self.reload();
                     }
-                    if icon_button(ui, "↺", "Restaurar valores por defecto").clicked() {
+                    if icon_button(
+                        ui,
+                        "↺",
+                        i18n::t("Restore defaults", "Restaurar valores por defecto"),
+                    )
+                    .clicked()
+                    {
                         self.reset();
                     }
                 });
             });
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new("Archivo:").weak());
+                ui.label(RichText::new(i18n::t("File:", "Archivo:")).weak());
                 ui.label(
                     RichText::new(self.path.display().to_string())
                         .monospace()
@@ -606,7 +761,10 @@ impl eframe::App for SettingsApp {
                                 .id_salt("preview_scroll")
                                 .auto_shrink([false, false])
                                 .show(ui, |ui| {
-                                    ui.heading(RichText::new("Vista previa").size(16.0));
+                                    ui.heading(
+                                        RichText::new(i18n::t("Preview", "Vista previa"))
+                                            .size(16.0),
+                                    );
                                     ui.add_space(4.0);
                                     self.preview(ui);
                                 });
@@ -618,7 +776,7 @@ impl eframe::App for SettingsApp {
                     .id_salt("narrow_scroll")
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        ui.heading(RichText::new("Vista previa").size(16.0));
+                        ui.heading(RichText::new(i18n::t("Preview", "Vista previa")).size(16.0));
                         ui.add_space(4.0);
                         self.preview(ui);
                         ui.add_space(8.0);
@@ -636,24 +794,27 @@ enum Section {
     Behavior,
     Colors,
     Discord,
+    Interface,
 }
 
 impl Section {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
         Self::Layout,
         Self::Text,
         Self::Behavior,
         Self::Colors,
         Self::Discord,
+        Self::Interface,
     ];
 
     fn title(self) -> &'static str {
         match self {
-            Self::Layout => "Posición y tamaño",
-            Self::Text => "Texto",
-            Self::Behavior => "Comportamiento",
-            Self::Colors => "Colores",
-            Self::Discord => "Discord (avanzado)",
+            Self::Layout => i18n::t("Position & size", "Posición y tamaño"),
+            Self::Text => i18n::t("Text", "Texto"),
+            Self::Behavior => i18n::t("Behavior", "Comportamiento"),
+            Self::Colors => i18n::t("Colors", "Colores"),
+            Self::Discord => i18n::t("Discord (advanced)", "Discord (avanzado)"),
+            Self::Interface => i18n::t("Interface", "Interfaz"),
         }
     }
 
@@ -664,7 +825,16 @@ impl Section {
             Self::Behavior => "section_behavior",
             Self::Colors => "section_colors",
             Self::Discord => "section_discord",
+            Self::Interface => "section_interface",
         }
+    }
+}
+
+fn language_label(preference: &str) -> &'static str {
+    match preference.to_ascii_lowercase().as_str() {
+        "en" | "eng" | "english" => "English",
+        "es" | "spa" | "spanish" | "español" => "Español",
+        _ => i18n::t("System (auto)", "Sistema (auto)"),
     }
 }
 
@@ -767,21 +937,21 @@ const ALL_ANCHORS: &[Anchor] = &[
 
 fn anchor_label(anchor: Anchor) -> &'static str {
     match anchor {
-        Anchor::TopLeft => "Arriba izquierda",
-        Anchor::TopCenter => "Arriba centro",
-        Anchor::TopRight => "Arriba derecha",
-        Anchor::BottomLeft => "Abajo izquierda",
-        Anchor::BottomCenter => "Abajo centro",
-        Anchor::BottomRight => "Abajo derecha",
-        Anchor::LeftCenter => "Izquierda centro",
-        Anchor::RightCenter => "Derecha centro",
+        Anchor::TopLeft => i18n::t("Top left", "Arriba izquierda"),
+        Anchor::TopCenter => i18n::t("Top center", "Arriba centro"),
+        Anchor::TopRight => i18n::t("Top right", "Arriba derecha"),
+        Anchor::BottomLeft => i18n::t("Bottom left", "Abajo izquierda"),
+        Anchor::BottomCenter => i18n::t("Bottom center", "Abajo centro"),
+        Anchor::BottomRight => i18n::t("Bottom right", "Abajo derecha"),
+        Anchor::LeftCenter => i18n::t("Left center", "Izquierda centro"),
+        Anchor::RightCenter => i18n::t("Right center", "Derecha centro"),
     }
 }
 
 fn direction_label(direction: Direction) -> &'static str {
     match direction {
-        Direction::Vertical => "Vertical (lista)",
-        Direction::Horizontal => "Horizontal (fila)",
+        Direction::Vertical => i18n::t("Vertical (list)", "Vertical (lista)"),
+        Direction::Horizontal => i18n::t("Horizontal (row)", "Horizontal (fila)"),
     }
 }
 
