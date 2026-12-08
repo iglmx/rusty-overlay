@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Configurar Rusty Overlay
+GenericName=Configuración del overlay de Discord
+Comment=Cambia la posición, colores, avatares y comportamiento de Rusty Overlay
+Exec=discord-overlay-rs --configure
+Icon=discord-overlay-rs
+Terminal=false
+Categories=Settings;Utility;
+Keywords=discord;overlay;configuración;settings;
+StartupNotify=false
+StartupWMClass=discord-overlay-settings

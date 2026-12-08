@@ -1,0 +1,7 @@
+/target
+AGENT.MD
+config.toml
+*.log
+/dist
+.flatpak-venv/
+build-dir/

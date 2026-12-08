@@ -1,0 +1,102 @@
+name: packages
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  deb:
+    name: .deb (${{ matrix.distro }})
+    runs-on: ubuntu-latest
+    container: ${{ matrix.distro }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: debian:bookworm
+            artifact: deb-bookworm
+          - distro: debian:trixie
+            artifact: deb-trixie
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencias del sistema
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates curl build-essential git
+
+      - name: Rust
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+            | sh -s -- -y --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: cargo-deb
+        run: cargo install cargo-deb --locked
+
+      - name: Compilar y empaquetar
+        run: |
+          cargo build --release
+          cargo deb --no-build --output dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/*.deb
+          if-no-files-found: error
+
+  rpm:
+    name: .rpm (fedora)
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencias del sistema
+        run: |
+          dnf install -y \
+            ca-certificates curl gcc gcc-c++ make git
+
+      - name: Rust
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+            | sh -s -- -y --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: cargo-generate-rpm
+        run: cargo install cargo-generate-rpm --locked
+
+      - name: Compilar y empaquetar
+        run: |
+          cargo build --release
+          cargo generate-rpm --output dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rpm-fedora
+          path: dist/*.rpm
+          if-no-files-found: error
+
+  release:
+    name: GitHub release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [deb, rpm]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            artifacts/deb-bookworm/*.deb
+            artifacts/deb-trixie/*.deb
+            artifacts/rpm-fedora/*.rpm
+

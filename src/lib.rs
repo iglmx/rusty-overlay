@@ -1,0 +1,12 @@
+//! `discord-overlay-rs`: overlay de voz nativo para Discord sobre KDE Plasma Wayland.
+
+#![forbid(unsafe_code)]
+
+pub mod avatar;
+pub mod config;
+pub mod control;
+pub mod discord;
+pub mod overlay;
+#[cfg(feature = "gui")]
+pub mod settings;
+pub mod tray;

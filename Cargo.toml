@@ -1,0 +1,91 @@
+[package]
+name = "discord-overlay-rs"
+version = "0.1.0"
+edition = "2021"
+description = "Overlay de voz nativo para Discord en KDE Plasma Wayland"
+license = "MIT"
+rust-version = "1.80"
+
+[features]
+default = ["gui"]
+gui = ["dep:eframe"]
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+calloop = { version = "0.13", features = ["signals"] }
+calloop-wayland-source = "0.3"
+eframe = { version = "0.30", optional = true, default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+env_logger = "0.11"
+fontdue = "0.9"
+getrandom = "0.2"
+ksni = "0.3"
+log = "0.4"
+png = "0.17"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+smithay-client-toolkit = { version = "0.19", default-features = false, features = ["calloop"] }
+tiny-skia = "0.11"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
+toml = "0.8"
+ureq = { version = "2", default-features = false, features = ["tls"] }
+wayland-client = "0.31"
+wayland-sys = { version = "0.31", features = ["dlopen"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"
+
+[package.metadata.deb]
+maintainer = "discord-overlay-rs contributors <discord-overlay-rs@localhost>"
+copyright = "2026, discord-overlay-rs contributors"
+license-file = ["LICENSE", "0"]
+extended-description = """\
+Overlay nativo, ultraligero y dirigido por eventos para mostrar quién habla en \
+Discord sobre juegos y aplicaciones en KDE Plasma Wayland. Incluye bandeja del \
+sistema e interfaz de configuración."""
+depends = "$auto, libgcc-s1, libwayland-client0, libegl1, libgl1, libglvnd0, libxkbcommon0, libx11-6, libxcb1, libxkbcommon-x11-0, fonts-dejavu-core"
+section = "utils"
+priority = "optional"
+maintainer-scripts = "packaging/deb-scripts"
+assets = [
+    ["target/release/discord-overlay-rs", "usr/bin/", "755"],
+    ["assets/discord-overlay-rs.desktop", "usr/share/applications/discord-overlay-rs.desktop", "644"],
+    ["assets/discord-overlay-settings.desktop", "usr/share/applications/discord-overlay-settings.desktop", "644"],
+    ["assets/icon.svg", "usr/share/icons/hicolor/scalable/apps/discord-overlay-rs.svg", "644"],
+    ["assets/icon-256.png", "usr/share/icons/hicolor/256x256/apps/discord-overlay-rs.png", "644"],
+    ["assets/icon-64.png", "usr/share/icons/hicolor/64x64/apps/discord-overlay-rs.png", "644"],
+    ["config.example.toml", "usr/share/doc/discord-overlay-rs/config.example.toml", "644"],
+    ["README.md", "usr/share/doc/discord-overlay-rs/README.md", "644"],
+]
+
+[package.metadata.generate-rpm]
+name = "discord-overlay-rs"
+summary = "Overlay de voz nativo para Discord en KDE Plasma Wayland"
+license = "MIT"
+release = "1"
+auto-req = "builtin"
+post_install_script = "packaging/rpm/postinstall.sh"
+post_uninstall_script = "packaging/rpm/postuninstall.sh"
+assets = [
+    { source = "target/release/discord-overlay-rs", dest = "/usr/bin/discord-overlay-rs", mode = "755" },
+    { source = "assets/discord-overlay-rs.desktop", dest = "/usr/share/applications/discord-overlay-rs.desktop", mode = "644" },
+    { source = "assets/discord-overlay-settings.desktop", dest = "/usr/share/applications/discord-overlay-settings.desktop", mode = "644" },
+    { source = "assets/icon.svg", dest = "/usr/share/icons/hicolor/scalable/apps/discord-overlay-rs.svg", mode = "644" },
+    { source = "assets/icon-256.png", dest = "/usr/share/icons/hicolor/256x256/apps/discord-overlay-rs.png", mode = "644" },
+    { source = "assets/icon-64.png", dest = "/usr/share/icons/hicolor/64x64/apps/discord-overlay-rs.png", mode = "644" },
+    { source = "config.example.toml", dest = "/usr/share/doc/discord-overlay-rs/config.example.toml", mode = "644", doc = true },
+    { source = "README.md", dest = "/usr/share/doc/discord-overlay-rs/README.md", mode = "644", doc = true },
+    { source = "LICENSE", dest = "/usr/share/licenses/discord-overlay-rs/LICENSE", mode = "644", doc = true },
+]
+
+[package.metadata.generate-rpm.requires]
+libwayland-client = "*"
+libglvnd-egl = "*"
+libglvnd-glx = "*"
+libxkbcommon = "*"
+xkeyboard-config = "*"
+dejavu-sans-fonts = "*"
