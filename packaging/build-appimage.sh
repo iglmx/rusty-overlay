@@ -99,7 +99,7 @@ find_appimagetool() {
     if [[ ! -x "$cached" ]]; then
         mkdir -p build-dir/tools
         local url="https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-$ARCH.AppImage"
-        echo "Descargando appimagetool ($ARCH)..."
+        echo "Descargando appimagetool ($ARCH)..." >&2
         if command -v curl >/dev/null 2>&1; then
             curl -fL --retry 3 -o "$cached" "$url"
         elif command -v wget >/dev/null 2>&1; then
