@@ -47,7 +47,7 @@ if [[ "${AUTOSTART:-0}" == "1" ]]; then
     echo "Arranque automático activado en $AUTOSTART_DIR/discord-overlay-rs.desktop"
 fi
 
-# Refrescar menús/cachés si las herramientas están disponibles.
+# Refrescar menús/cachés si las herramientas del escritorio están disponibles.
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$APPDIR" >/dev/null 2>&1 || true
 command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -f -t "$ICONBASE" >/dev/null 2>&1 || true
 command -v kbuildsycoca6 >/dev/null 2>&1 && kbuildsycoca6 --noincremental >/dev/null 2>&1 || true

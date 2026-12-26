@@ -1,4 +1,5 @@
-//! `discord-overlay-rs`: overlay de voz nativo para Discord sobre KDE Plasma Wayland.
+//! `discord-overlay-rs`: overlay de voz nativo para Discord sobre Wayland
+//! (layer-shell click-through con respaldo xdg-shell para cualquier compositor).
 
 #![forbid(unsafe_code)]
 

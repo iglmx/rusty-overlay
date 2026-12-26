@@ -1,14 +1,22 @@
-//! Superficie Wayland click-through usando `zwlr_layer_shell_v1`.
+//! Superficie Wayland del overlay, independiente del compositor.
 //!
-//! Capa `Overlay`, sin interactividad de teclado y con una `wl_region` de entrada vacía:
-//! el compositor nunca entrega clics ni foco a esta superficie, por lo que funciona sobre
-//! juegos borderless/fullscreen.
+//! - Si el compositor expone `zwlr_layer_shell_v1` (KWin, wlroots, Hyprland, niri,
+//!   Mir, COSMIC…), se usa una capa `Overlay` click-through: sin interactividad de
+//!   teclado y con una `wl_region` de entrada vacía, el compositor nunca entrega
+//!   clics ni foco a la superficie.
+//! - Si no (GNOME Mutter, Weston…), se usa una ventana `xdg-shell` estándar como
+//!   modo de compatibilidad. Sin layer-shell no existe en Wayland una forma genérica
+//!   de fijar posición, capa o click-through, así que la ventana se comporta como
+//!   una ventana normal xdg-shell (se solicita decoración cliente y no se dibuja ninguna).
+//!
+//! En ambos casos el dibujado usa SHM (`wl_shm`) y solo se repinta cuando cambia el
+//! estado de voz, la escala o la configuración.
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use calloop::channel::{Channel, Event as ChannelEvent};
 use calloop::signals::{Signal, Signals};
 use calloop::{EventLoop, LoopSignal};
@@ -19,9 +27,16 @@ use smithay_client_toolkit::shell::wlr_layer::{
     Anchor, KeyboardInteractivity, Layer, LayerShell, LayerShellHandler, LayerSurface,
     LayerSurfaceConfigure,
 };
+use smithay_client_toolkit::shell::xdg::window::{
+    Window, WindowConfigure, WindowDecorations, WindowHandler,
+};
+use smithay_client_toolkit::shell::xdg::XdgShell;
 use smithay_client_toolkit::shell::WaylandSurface;
 use smithay_client_toolkit::shm::{slot::SlotPool, Shm, ShmHandler};
-use smithay_client_toolkit::{delegate_compositor, delegate_layer, delegate_output, delegate_shm};
+use smithay_client_toolkit::{
+    delegate_compositor, delegate_layer, delegate_output, delegate_shm, delegate_xdg_shell,
+    delegate_xdg_window,
+};
 use tokio::sync::mpsc::UnboundedSender;
 use wayland_client::globals::{registry_queue_init, GlobalListContents};
 use wayland_client::protocol::{wl_output, wl_region, wl_registry, wl_shm, wl_surface};
@@ -29,7 +44,7 @@ use wayland_client::{delegate_noop, Connection, Dispatch, Proxy, QueueHandle};
 
 use super::renderer::{Layout, Renderer};
 use crate::avatar::{AvatarImage, AvatarKey, AvatarRequest};
-use crate::config::Config;
+use crate::config::{Config, ShellMode};
 use crate::discord::{AppEvent, ControlCommand, Participant, Snapshot};
 use crate::i18n;
 
@@ -37,7 +52,30 @@ delegate_compositor!(OverlayApp);
 delegate_shm!(OverlayApp);
 delegate_layer!(OverlayApp);
 delegate_output!(OverlayApp);
+delegate_xdg_shell!(OverlayApp);
+delegate_xdg_window!(OverlayApp);
 delegate_noop!(OverlayApp: ignore wl_region::WlRegion);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BackendKind {
+    Layer,
+    Window,
+}
+
+/// Rol Wayland de la superficie principal del overlay.
+enum SurfaceRole {
+    Layer(LayerSurface),
+    Window(Window),
+}
+
+impl SurfaceRole {
+    fn wl_surface(&self) -> &wl_surface::WlSurface {
+        match self {
+            Self::Layer(layer) => layer.wl_surface(),
+            Self::Window(window) => window.wl_surface(),
+        }
+    }
+}
 
 pub fn run(
     config: Config,
@@ -46,7 +84,7 @@ pub fn run(
     avatar_tx: UnboundedSender<AvatarRequest>,
 ) -> Result<()> {
     let connection = Connection::connect_to_env()
-        .context("no se pudo conectar a Wayland (¿la sesión es Wayland/KWin?)")?;
+        .context("no se pudo conectar a Wayland (comprueba WAYLAND_DISPLAY y XDG_RUNTIME_DIR)")?;
     let (globals, mut event_queue) = registry_queue_init::<OverlayApp>(&connection)
         .context("no se pudo inicializar el registro de Wayland")?;
     let qh = event_queue.handle();
@@ -54,48 +92,42 @@ pub fn run(
     let compositor =
         CompositorState::bind(&globals, &qh).context("el compositor no expone wl_compositor")?;
     let shm = Shm::bind(&globals, &qh).context("el compositor no expone wl_shm")?;
-    let layer_shell = LayerShell::bind(&globals, &qh).context(
-        "el compositor no soporta zwlr_layer_shell_v1 (KWin Plasma Wayland sí lo soporta)",
-    )?;
     let output_state = OutputState::new(&globals, &qh);
-
-    let wl_surface = compositor.create_surface(&qh);
-    // Región de entrada vacía => click-through total. Se aplica antes del primer commit.
-    let input_region = compositor.wl_compositor().create_region(&qh, ());
-    wl_surface.set_input_region(Some(&input_region));
-    input_region.destroy();
-
-    let layer = layer_shell.create_layer_surface(
-        &qh,
-        wl_surface,
-        Layer::Overlay,
-        Some("discord-overlay"),
-        None,
-    );
-    let (anchor_bits, margins) = config
-        .overlay
-        .anchor
-        .resolve(config.overlay.margin_x, config.overlay.margin_y);
-    layer.set_anchor(Anchor::from_bits_truncate(anchor_bits));
-    layer.set_margin(margins[0], margins[1], margins[2], margins[3]);
-    layer.set_exclusive_zone(-1);
-    layer.set_keyboard_interactivity(KeyboardInteractivity::None);
-    layer.set_size(1, 1);
-    layer.commit();
-
     let pool = SlotPool::new(4 * 1024 * 1024, &shm)
         .map_err(|error| anyhow::anyhow!("no se pudo crear el pool SHM: {error}"))?;
     let renderer = Renderer::new(config.overlay.font_path.as_deref())?;
     let layout = renderer.layout(&[], &config.overlay, 1);
-    let anchor = config.overlay.anchor;
+
+    let layer_shell = match LayerShell::bind(&globals, &qh) {
+        Ok(shell) => Some(shell),
+        Err(error) => {
+            log::debug!("zwlr_layer_shell_v1 no disponible en este compositor: {error}");
+            None
+        }
+    };
+    let xdg_shell = match XdgShell::bind(&globals, &qh) {
+        Ok(shell) => Some(shell),
+        Err(error) => {
+            log::debug!("xdg_wm_base no disponible en este compositor: {error}");
+            None
+        }
+    };
+
+    if layer_shell.is_none() && xdg_shell.is_none() {
+        bail!("el compositor Wayland no expone ni zwlr_layer_shell_v1 ni xdg_wm_base");
+    }
 
     let mut app = OverlayApp {
         config,
         config_path,
         renderer,
+        compositor: Some(compositor),
+        layer_shell,
+        xdg_shell,
+        surface: None,
+        backend: BackendKind::Layer,
         shm,
         output_state,
-        layer,
         pool,
         avatar_tx,
         snapshot: Snapshot::default(),
@@ -105,8 +137,9 @@ pub fn run(
         failed: HashSet::new(),
         layout,
         scale: 1,
-        requested_size: (1, 1),
+        requested_size: (0, 0),
         configured_size: None,
+        window_configured: false,
         size_requests: 0,
         mapped: false,
         content_visible: false,
@@ -114,13 +147,21 @@ pub fn run(
         loop_signal: None,
     };
 
-    // Procesa el primer configure antes de entrar en el bucle.
+    // Primera ronda: recibir nombres/descripciones de las salidas para poder resolver
+    // `overlay.output` antes de crear la superficie.
     event_queue
         .roundtrip(&mut app)
-        .context("error esperando el primer configure de layer-shell")?;
+        .context("error obteniendo las salidas de Wayland")?;
+
+    app.initialize_surface(&qh)?;
+
+    // Segunda ronda: esperar el configure inicial de layer-shell o xdg-shell.
+    event_queue
+        .roundtrip(&mut app)
+        .context("error esperando el configure inicial de la superficie")?;
 
     if !app.shm.formats().contains(&wl_shm::Format::Argb8888) {
-        anyhow::bail!("el compositor no soporta buffers SHM ARGB8888");
+        bail!("el compositor no soporta buffers SHM ARGB8888");
     }
 
     let mut event_loop: EventLoop<OverlayApp> =
@@ -149,8 +190,13 @@ pub fn run(
         })
         .map_err(|error| anyhow::anyhow!("no se pudo registrar las señales: {error:?}"))?;
 
+    let anchor = app.config.overlay.anchor;
     log::info!(
-        "overlay listo (ancla {:?}, capa overlay, click-through); configuración: {}",
+        "overlay listo (backend {}, ancla {:?}); configuración: {}",
+        match app.backend {
+            BackendKind::Layer => "layer-shell click-through",
+            BackendKind::Window => "ventana xdg-shell",
+        },
         anchor,
         app.config_path.display()
     );
@@ -164,9 +210,13 @@ struct OverlayApp {
     config: Config,
     config_path: PathBuf,
     renderer: Renderer,
+    compositor: Option<CompositorState>,
+    layer_shell: Option<LayerShell>,
+    xdg_shell: Option<XdgShell>,
+    surface: Option<SurfaceRole>,
+    backend: BackendKind,
     shm: Shm,
     output_state: OutputState,
-    layer: LayerSurface,
     pool: SlotPool,
     avatar_tx: UnboundedSender<AvatarRequest>,
     snapshot: Snapshot,
@@ -178,6 +228,7 @@ struct OverlayApp {
     scale: u32,
     requested_size: (u32, u32),
     configured_size: Option<(u32, u32)>,
+    window_configured: bool,
     size_requests: u8,
     mapped: bool,
     content_visible: bool,
@@ -186,6 +237,164 @@ struct OverlayApp {
 }
 
 impl OverlayApp {
+    fn initialize_surface(&mut self, qh: &QueueHandle<Self>) -> Result<()> {
+        let requested = self.config.overlay.shell;
+        let has_layer = self.layer_shell.is_some();
+        let has_xdg = self.xdg_shell.is_some();
+
+        let backend = match requested {
+            ShellMode::Auto => {
+                if has_layer {
+                    BackendKind::Layer
+                } else if has_xdg {
+                    BackendKind::Window
+                } else {
+                    bail!("el compositor no soporta ninguna shell Wayland compatible");
+                }
+            }
+            ShellMode::LayerShell => {
+                if has_layer {
+                    BackendKind::Layer
+                } else {
+                    bail!(
+                        "overlay.shell = \"layer-shell\" pero el compositor no expone \
+                         zwlr_layer_shell_v1 (usa shell = \"auto\" o \"window\")"
+                    );
+                }
+            }
+            ShellMode::Window => {
+                if has_xdg {
+                    BackendKind::Window
+                } else {
+                    bail!("overlay.shell = \"window\" pero el compositor no expone xdg_wm_base");
+                }
+            }
+        };
+
+        let compositor = self
+            .compositor
+            .as_ref()
+            .context("estado del compositor no inicializado")?
+            .clone();
+        let wl_surface = compositor.create_surface(qh);
+
+        match backend {
+            BackendKind::Layer => {
+                let output = self.resolve_output();
+                let layer_shell = self
+                    .layer_shell
+                    .as_ref()
+                    .context("zwlr_layer_shell_v1 no disponible")?;
+
+                // Región de entrada vacía => click-through total. Se aplica antes
+                // del primer commit.
+                let input_region = compositor.wl_compositor().create_region(qh, ());
+                wl_surface.set_input_region(Some(&input_region));
+                input_region.destroy();
+
+                let layer = layer_shell.create_layer_surface(
+                    qh,
+                    wl_surface,
+                    Layer::Overlay,
+                    Some("discord-overlay"),
+                    output.as_ref(),
+                );
+                let (anchor_bits, margins) = self
+                    .config
+                    .overlay
+                    .anchor
+                    .resolve(self.config.overlay.margin_x, self.config.overlay.margin_y);
+                layer.set_anchor(Anchor::from_bits_truncate(anchor_bits));
+                layer.set_margin(margins[0], margins[1], margins[2], margins[3]);
+                layer.set_exclusive_zone(-1);
+                layer.set_keyboard_interactivity(KeyboardInteractivity::None);
+                layer.set_size(1, 1);
+                layer.commit();
+                self.surface = Some(SurfaceRole::Layer(layer));
+                log::info!("backend Wayland: layer-shell (capa Overlay, click-through)");
+            }
+            BackendKind::Window => {
+                let xdg_shell = self
+                    .xdg_shell
+                    .as_ref()
+                    .context("xdg_wm_base no disponible")?;
+                let window =
+                    xdg_shell.create_window(wl_surface, WindowDecorations::RequestClient, qh);
+                window.set_title("Rusty Overlay");
+                window.set_app_id("discord-overlay-rs");
+                window.wl_surface().commit();
+                self.surface = Some(SurfaceRole::Window(window));
+
+                if !self.config.overlay.output.trim().is_empty() {
+                    log::warn!(
+                        "overlay.output se ignora en modo ventana xdg-shell: \
+                         el compositor decide la posición"
+                    );
+                }
+                if requested == ShellMode::Window {
+                    log::info!("backend Wayland: ventana xdg-shell (forzado por configuración)");
+                } else {
+                    log::warn!(
+                        "el compositor no expone zwlr_layer_shell_v1; usando modo ventana \
+                         xdg-shell (sin click-through, sin anclaje ni márgenes)"
+                    );
+                }
+            }
+        }
+
+        self.backend = backend;
+        Ok(())
+    }
+
+    /// Resuelve `overlay.output` a una salida `wl_output`. Vacío = elección del
+    /// compositor (devuelve `None`).
+    fn resolve_output(&self) -> Option<wl_output::WlOutput> {
+        let wanted = self.config.overlay.output.trim();
+        if wanted.is_empty() {
+            return None;
+        }
+        let outputs: Vec<wl_output::WlOutput> = self.output_state.outputs().collect();
+        let candidates: Vec<(Option<String>, Option<String>)> = outputs
+            .iter()
+            .map(|output| {
+                self.output_state
+                    .info(output)
+                    .map(|info| (info.name, info.description))
+                    .unwrap_or((None, None))
+            })
+            .collect();
+
+        if let Some(index) = select_output(&candidates, wanted) {
+            log::info!(
+                "overlay.output = {wanted:?}: usando la salida {:?}",
+                candidates[index].0.as_deref().unwrap_or("?")
+            );
+            return Some(outputs[index].clone());
+        }
+
+        let available: Vec<String> = candidates
+            .iter()
+            .filter_map(|(name, _)| name.clone())
+            .collect();
+        log::warn!(
+            "no se encontró la salida {wanted:?} para overlay.output (disponibles: {}); \
+             se usará la salida que elija el compositor",
+            if available.is_empty() {
+                "ninguna".to_owned()
+            } else {
+                available.join(", ")
+            }
+        );
+        None
+    }
+
+    fn wl_surface(&self) -> &wl_surface::WlSurface {
+        self.surface
+            .as_ref()
+            .expect("la superficie Wayland se inicializa antes del bucle de eventos")
+            .wl_surface()
+    }
+
     fn avatar_px(&self) -> u32 {
         self.config.overlay.avatar_size * self.scale
     }
@@ -269,19 +478,26 @@ impl OverlayApp {
             }
         };
 
+        let restart_needed = config.overlay.shell != self.config.overlay.shell
+            || config.overlay.output.trim() != self.config.overlay.output.trim();
         let (anchor_bits, margins) = config
             .overlay
             .anchor
             .resolve(config.overlay.margin_x, config.overlay.margin_y);
-        self.layer
-            .set_anchor(Anchor::from_bits_truncate(anchor_bits));
-        self.layer
-            .set_margin(margins[0], margins[1], margins[2], margins[3]);
-        self.layer.commit();
+        if let Some(SurfaceRole::Layer(layer)) = &self.surface {
+            layer.set_anchor(Anchor::from_bits_truncate(anchor_bits));
+            layer.set_margin(margins[0], margins[1], margins[2], margins[3]);
+            layer.commit();
+        }
 
         self.config = config;
         self.renderer = renderer;
         i18n::init(&self.config.ui.language);
+        if restart_needed {
+            log::warn!(
+                "overlay.shell u overlay.output han cambiado; reinicia el overlay para aplicarlo"
+            );
+        }
         self.rebuild_layout();
         self.sync_surface();
     }
@@ -387,23 +603,57 @@ impl OverlayApp {
             return;
         }
 
-        if self.configured_size != Some(self.layout.surface) {
-            self.request_size(self.layout.surface);
-            return;
+        match self.backend {
+            BackendKind::Layer => {
+                if self.configured_size != Some(self.layout.surface) {
+                    self.request_size(self.layout.surface);
+                    return;
+                }
+                self.redraw();
+            }
+            BackendKind::Window => {
+                if !self.window_configured {
+                    // Tras desmapear, xdg-shell exige repetir el commit inicial
+                    // (sin búfer) y esperar el siguiente configure antes de poder
+                    // volver a adjuntar un búfer.
+                    self.wl_surface().commit();
+                    return;
+                }
+                self.apply_window_size(self.layout.surface);
+                self.redraw();
+            }
         }
-        self.redraw();
     }
 
     fn request_size(&mut self, size: (u32, u32)) {
-        if self.requested_size != size {
-            self.layer.set_size(size.0, size.1);
-            self.layer.commit();
-            self.requested_size = size;
-            self.configured_size = None;
+        if self.requested_size == size {
+            return;
         }
+        let Some(SurfaceRole::Layer(layer)) = &self.surface else {
+            return;
+        };
+        layer.set_size(size.0, size.1);
+        layer.commit();
+        self.requested_size = size;
+        self.configured_size = None;
     }
 
-    fn on_configure(&mut self, width: u32, height: u32) {
+    /// En xdg-shell el cliente fija el tamaño del búfer; las restricciones
+    /// min/max mantienen la ventana ajustada al panel.
+    fn apply_window_size(&mut self, size: (u32, u32)) {
+        if self.requested_size == size {
+            return;
+        }
+        let Some(SurfaceRole::Window(window)) = &self.surface else {
+            return;
+        };
+        window.set_min_size(Some(size));
+        window.set_max_size(Some(size));
+        self.requested_size = size;
+        self.configured_size = Some(size);
+    }
+
+    fn on_layer_configure(&mut self, width: u32, height: u32) {
         let size = if width == 0 || height == 0 {
             self.layout.surface
         } else {
@@ -448,7 +698,19 @@ impl OverlayApp {
         self.redraw();
     }
 
+    fn on_window_configure(&mut self) {
+        self.window_configured = true;
+        self.sync_surface();
+    }
+
     fn hide(&mut self) {
+        match self.backend {
+            BackendKind::Layer => self.hide_layer(),
+            BackendKind::Window => self.hide_window(),
+        }
+    }
+
+    fn hide_layer(&mut self) {
         if !self.mapped || !self.content_visible {
             return;
         }
@@ -457,9 +719,10 @@ impl OverlayApp {
             return;
         }
 
-        // No adjuntamos un búfer nulo: layer-shell desmapearía la superficie y
-        // perdería capa/ancla/márgenes, y KWin no la remapea bien después.
-        // En su lugar pintamos un búfer totalmente transparente.
+        // No adjuntamos un búfer nulo: en layer-shell eso desmapea la superficie
+        // y algunos compositores (KWin, entre otros) no la remapean bien después,
+        // perdiendo capa/ancla/márgenes. En su lugar pintamos un búfer totalmente
+        // transparente.
         let width = (size.0 * self.scale) as i32;
         let height = (size.1 * self.scale) as i32;
         let stride = width * 4;
@@ -476,7 +739,7 @@ impl OverlayApp {
             };
         canvas.fill(0);
 
-        let surface = self.layer.wl_surface();
+        let surface = self.wl_surface();
         surface.set_buffer_scale(self.scale as i32);
         if let Err(error) = buffer.attach_to(surface) {
             log::error!("no se pudo adjuntar el búfer transparente: {error}");
@@ -491,6 +754,21 @@ impl OverlayApp {
         self.mapped = true;
         self.content_visible = false;
         log::debug!("superficie oculta con búfer transparente ({width}x{height})");
+    }
+
+    fn hide_window(&mut self) {
+        if !self.mapped || !self.content_visible {
+            return;
+        }
+        let surface = self.wl_surface();
+        // En xdg-shell un commit sin búfer desmapea la ventana: desaparece de la
+        // pantalla y del selector de ventanas. Se vuelve a mapear al redibujar.
+        surface.attach(None, 0, 0);
+        surface.commit();
+        self.window_configured = false;
+        self.mapped = false;
+        self.content_visible = false;
+        log::debug!("ventana xdg-shell desmapeada");
     }
 
     fn redraw(&mut self) {
@@ -539,7 +817,7 @@ impl OverlayApp {
             destination[3] = source[3];
         }
 
-        let surface = self.layer.wl_surface();
+        let surface = self.wl_surface();
         surface.set_buffer_scale(self.scale as i32);
         if let Err(error) = buffer.attach_to(surface) {
             log::error!("no se pudo adjuntar el búfer: {error}");
@@ -562,6 +840,27 @@ impl OverlayApp {
     }
 }
 
+/// Elige una salida por nombre exacto (sin distinguir mayúsculas) o, si no,
+/// por coincidencia parcial con su descripción.
+fn select_output(candidates: &[(Option<String>, Option<String>)], wanted: &str) -> Option<usize> {
+    let wanted = wanted.trim();
+    if wanted.is_empty() {
+        return None;
+    }
+    if let Some(index) = candidates.iter().position(|(name, _)| {
+        name.as_deref()
+            .is_some_and(|name| name.eq_ignore_ascii_case(wanted))
+    }) {
+        return Some(index);
+    }
+    let wanted_lower = wanted.to_ascii_lowercase();
+    candidates.iter().position(|(_, description)| {
+        description
+            .as_deref()
+            .is_some_and(|description| description.to_ascii_lowercase().contains(&wanted_lower))
+    })
+}
+
 impl CompositorHandler for OverlayApp {
     fn scale_factor_changed(
         &mut self,
@@ -570,7 +869,11 @@ impl CompositorHandler for OverlayApp {
         surface: &wl_surface::WlSurface,
         new_factor: i32,
     ) {
-        if surface == self.layer.wl_surface() {
+        let is_main = self
+            .surface
+            .as_ref()
+            .is_some_and(|role| role.wl_surface() == surface);
+        if is_main {
             self.set_scale(new_factor.max(1) as u32);
         }
     }
@@ -613,9 +916,17 @@ impl CompositorHandler for OverlayApp {
 }
 
 impl LayerShellHandler for OverlayApp {
-    fn closed(&mut self, _connection: &Connection, _qh: &QueueHandle<Self>, _layer: &LayerSurface) {
+    fn closed(&mut self, _connection: &Connection, _qh: &QueueHandle<Self>, layer: &LayerSurface) {
+        let is_main = matches!(
+            &self.surface,
+            Some(SurfaceRole::Layer(current)) if current == layer
+        );
+        if !is_main {
+            return;
+        }
         log::warn!("el compositor cerró la superficie layer-shell");
         self.configured_size = None;
+        self.requested_size = (0, 0);
         self.mapped = false;
         self.content_visible = false;
     }
@@ -628,12 +939,58 @@ impl LayerShellHandler for OverlayApp {
         configure: LayerSurfaceConfigure,
         _serial: u32,
     ) {
-        if layer != &self.layer {
+        let is_main = matches!(
+            &self.surface,
+            Some(SurfaceRole::Layer(current)) if current == layer
+        );
+        if !is_main {
             return;
         }
         // SCTK ya ha hecho ack_configure antes de llamar a este handler.
         let (width, height) = configure.new_size;
-        self.on_configure(width, height);
+        self.on_layer_configure(width, height);
+    }
+}
+
+impl WindowHandler for OverlayApp {
+    fn request_close(
+        &mut self,
+        _connection: &Connection,
+        _qh: &QueueHandle<Self>,
+        window: &Window,
+    ) {
+        let is_main = matches!(
+            &self.surface,
+            Some(SurfaceRole::Window(current)) if current == window
+        );
+        if !is_main {
+            return;
+        }
+        log::info!("ventana xdg-shell cerrada por el compositor; overlay oculto");
+        self.user_hidden = true;
+        self.hide();
+    }
+
+    fn configure(
+        &mut self,
+        _connection: &Connection,
+        _qh: &QueueHandle<Self>,
+        window: &Window,
+        configure: WindowConfigure,
+        _serial: u32,
+    ) {
+        let is_main = matches!(
+            &self.surface,
+            Some(SurfaceRole::Window(current)) if current == window
+        );
+        if !is_main {
+            return;
+        }
+        log::debug!(
+            "configure de xdg-shell: tamaño sugerido {:?}",
+            configure.new_size
+        );
+        self.on_window_configure();
     }
 }
 
@@ -683,5 +1040,31 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for OverlayApp {
         _: &QueueHandle<Self>,
     ) {
         // GlobalListContents ya procesa los globales; aquí no hay nada que hacer.
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::select_output;
+
+    #[test]
+    fn selects_output_by_name_then_description() {
+        let outputs = vec![
+            (Some("HDMI-A-1".to_owned()), Some("LG TV".to_owned())),
+            (Some("DP-1".to_owned()), Some("Dell Inc. U2720Q".to_owned())),
+        ];
+        assert_eq!(select_output(&outputs, "dp-1"), Some(1));
+        assert_eq!(select_output(&outputs, "  DP-1 "), Some(1));
+        assert_eq!(select_output(&outputs, "u2720q"), Some(1));
+        assert_eq!(select_output(&outputs, "lg tv"), Some(0));
+        assert_eq!(select_output(&outputs, "eDP-1"), None);
+        assert_eq!(select_output(&outputs, "  "), None);
+    }
+
+    #[test]
+    fn handles_outputs_without_names() {
+        let outputs = vec![(None, None), (Some("WL-1".to_owned()), None)];
+        assert_eq!(select_output(&outputs, "WL-1"), Some(1));
+        assert_eq!(select_output(&outputs, "missing"), None);
     }
 }

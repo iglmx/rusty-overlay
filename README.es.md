@@ -3,7 +3,11 @@
 **Español** | [English](README.md)
 
 Rusty Overlay es un overlay de voz nativo para Discord, escrito en Rust y pensado
-para **KDE Plasma Wayland (KWin)**.
+para **Wayland**, sin depender del entorno de escritorio. Usa `zwlr_layer_shell_v1`
+para un overlay click-through real en los compositores que lo soportan (KDE
+Plasma/KWin, Sway, Hyprland, niri, River, Wayfire, labwc, Mir, COSMIC…) y recurre a
+una ventana `xdg-shell` estándar en los compositores sin layer-shell (GNOME Mutter,
+Weston). No usa X11.
 
 > El binario y los paquetes se llaman `discord-overlay-rs` por compatibilidad.
 
@@ -17,9 +21,18 @@ pulsas «Autorizar» una vez y listo.
 
 ## Características
 
+- **Backend Wayland independiente del compositor**: detecta `zwlr_layer_shell_v1` y
+  lo usa si está disponible; si no, recurre a `xdg_wm_base` (estándar `xdg-shell`).
+  Puedes forzar cualquiera de los dos con `overlay.shell = "auto" | "layer-shell"
+  | "window"`.
 - **Click-through real** mediante `zwlr_layer_shell_v1` en la capa `Overlay`, con
   `wl_region` de entrada vacía y sin interactividad de teclado. No roba clics ni foco
-  a juegos borderless o fullscreen.
+  a juegos borderless o fullscreen. En compositores sin layer-shell el respaldo es
+  una ventana `xdg-shell` normal (se solicita decoración cliente y no se dibuja
+  ninguna; comportamiento de ventana normal, sin click-through ni anclaje).
+- **Selección de monitor** con `overlay.output` (nombre de salida, p. ej. `DP-1`) en
+  modo layer-shell; vacío significa la salida activa/enfocada que elija el
+  compositor.
 - **Renderizado bajo demanda** con [`tiny-skia`](https://crates.io/crates/tiny-skia)
   sobre buffers SHM (`wl_shm`). No hay animaciones ni repintados periódicos.
 - **IPC asíncrono con Discord**: OAuth contra la app pública de StreamKit (o PKCE con
@@ -44,13 +57,23 @@ pulsas «Autorizar» una vez y listo.
 
 ## Requisitos
 
-- Linux con KDE Plasma en Wayland y KWin (el compositor debe soportar
-  `zwlr_layer_shell_v1`; KWin lo hace).
-- Rust estable reciente (probado con 1.100). No hacen falta cabeceras de Wayland:
+- Linux con un compositor Wayland.
+  - **Overlay click-through completo**: el compositor debe soportar
+    `zwlr_layer_shell_v1` (KDE Plasma/KWin, Sway, Hyprland, niri, River, Wayfire,
+    labwc, Mir, COSMIC y otros compositores con layer-shell).
+  - **Modo ventana de compatibilidad**: en compositores sin layer-shell (GNOME
+    Mutter, Weston…) Rusty Overlay usa `xdg-shell` estándar. En este modo es una
+    ventana normal: el compositor decide su posición y foco, y el anclaje, los
+    márgenes, la selección de salida y el click-through no se aplican.
+- Rust estable reciente (probado con 1.101). No hacen falta cabeceras de Wayland:
   `wayland-sys` se compila con `dlopen` y carga `libwayland-client` en tiempo de
   ejecución.
 - Discord Desktop abierto (nativo, Flatpak o Snap; el socket se autodetecta).
-- Para la GUI: soporte OpenGL (lo normal en KDE) y DBus para el icono de bandeja.
+- Para la GUI: Wayland con EGL/OpenGL (Mesa) y DBus para el icono de bandeja
+  opcional. No hace falta X11. El icono de bandeja necesita un host
+  StatusNotifierItem (panel de KDE, waybar, etc.); en GNOME requiere una extensión
+  AppIndicator/KStatusNotifierItem, y el overlay funciona sin bandeja con
+  `--configure` y los comandos CLI.
 
 ## Instalar
 
@@ -64,8 +87,10 @@ aplicaciones e instala los iconos. Después:
 
 - Busca **Discord Overlay** en el menú y fíjalo en la barra de tareas/panel.
 - También aparece un lanzador **Configurar Discord Overlay**.
-- El icono de bandeja puede quedar en la **zona oculta** del panel; pulsa la flecha
-  del sistema de bandejas y ancla el icono para tenerlo siempre visible.
+- El icono de bandeja puede quedar en la **zona oculta** de los paneles que la
+  tengan; pulsa la flecha del sistema de bandejas y ancla el icono para tenerlo
+  siempre visible. En GNOME, activa una extensión AppIndicator o usa el lanzador de
+  configuración / los comandos CLI.
 
 Arranque automático al iniciar sesión:
 
@@ -127,6 +152,8 @@ participantes. Para cerrarlo, usa «Salir» en la bandeja, `--quit` o `SIGTERM`.
 
 La ventana tiene vista previa en vivo y permite cambiar:
 
+- Modo de superficie Wayland (automático, forzar layer-shell o forzar ventana
+  xdg-shell) y nombre de la salida/monitor para layer-shell.
 - Anclaje (8 posiciones), dirección vertical/horizontal, márgenes.
 - Tamaño de avatar, separación, padding, radio de esquinas y grosor del aro.
 - Nombres: visibilidad, color, tamaño, separación y truncado.
@@ -157,7 +184,7 @@ discord-overlay-rs --quit              cierra la instancia en ejecución
 discord-overlay-rs --config RUTA       usa otra configuración
 ```
 
-Se pueden asignar atajos de teclado de KDE a `--toggle` y `--reload`.
+Se pueden asignar atajos de teclado del compositor (KDE Plasma, GNOME, Sway, Hyprland…) a `--toggle` y `--reload`.
 
 ## Cómo funciona sin registro
 
@@ -195,7 +222,7 @@ src/
 │   ├── auth.rs              StreamKit / PKCE, refresh y caché del token
 │   └── client.rs            handshake, autenticación, suscripciones y reconexión
 ├── overlay/
-│   ├── wayland.rs           layer-shell, SHM, búferes y bucle de eventos
+│   ├── wayland.rs           backend Wayland (layer-shell / xdg-shell), SHM, búferes y bucle de eventos
 │   └── renderer.rs          layout y dibujo con tiny-skia + fontdue
 ├── settings.rs              GUI (eframe/egui), se inicializa solo con --configure
 └── tray.rs                  icono StatusNotifierItem con menú
@@ -232,12 +259,29 @@ parseo de eventos de voz, prioridad de estados, layout, máscara circular de ava
 composición de píxeles, serialización/guardado de la configuración e icono de
 bandeja.
 
+## Limitaciones conocidas
+
+- Solo Wayland: no se soportan sesiones X11.
+- El click-through real, el anclaje y la selección de monitor dependen de
+  `zwlr_layer_shell_v1`. En compositores sin él (GNOME Mutter, Weston) el respaldo
+  es una ventana `xdg-shell` normal que el compositor coloca y enfoca; Wayland puro
+  no tiene un protocolo estándar de overlays que lo evite.
+- El icono de bandeja necesita un watcher StatusNotifierItem; en GNOME requiere una
+  extensión AppIndicator/KStatusNotifierItem.
+- Depende del RPC local de Discord Desktop (la versión web no está soportada).
+- Discord puede cambiar sus eventos o el flujo de StreamKit; el cliente lo registra
+  y sigue reconectando.
+- Los avatares animados se piden como PNG estático (no se decodifica GIF).
+- Sin animaciones por diseño: los cambios son instantáneos.
+
 ## Problemas frecuentes
 
 | Síntoma | Causa / solución |
 | --- | --- |
 | No aparece el diálogo de autorización | Abre Discord Desktop y arranca el overlay con Discord ya iniciado. |
-| El icono de bandeja no se ve | Puede estar en la zona oculta del panel; usa la flecha del sistema de bandejas y ancla el icono. |
+| El icono de bandeja no se ve | Puede estar en la zona oculta del panel; usa la flecha del sistema de bandejas y ancla el icono. En GNOME, instala una extensión AppIndicator/KStatusNotifierItem o usa `--configure` / los comandos CLI. |
+| El overlay aparece como ventana normal sin click-through | El compositor no tiene `zwlr_layer_shell_v1` (p. ej. GNOME, Weston), así que `auto` usó el respaldo `xdg-shell`. Usa un compositor con layer-shell para un overlay real o pon `overlay.shell = "window"` explícitamente. |
+| Aparece en el monitor equivocado | Define `overlay.output = "DP-1"` (nombre que reporta tu compositor, por ejemplo con `wayland-info`). |
 | `--configure` no abre nada | Recompila con las features por defecto (`cargo build --release`); la GUI está en el mismo binario. |
 | «Discord rechazó la autorización de StreamKit» | Acepta el diálogo dentro de Discord; si no aparece, usa tu propia Application ID. |
 | No aparecen participantes | Debes estar en un canal de voz antes de arrancar o mientras corre el overlay. |

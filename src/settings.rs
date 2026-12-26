@@ -10,7 +10,7 @@ use std::sync::Arc;
 use anyhow::{Context, Result};
 use eframe::egui::{self, Align, Align2, Color32, FontId, Layout, RichText, Sense, Stroke, Vec2};
 
-use crate::config::{Anchor, Config, Direction, Rgba, STREAMKIT_CLIENT_ID};
+use crate::config::{Anchor, Config, Direction, Rgba, ShellMode, STREAMKIT_CLIENT_ID};
 use crate::control;
 use crate::i18n;
 
@@ -252,6 +252,24 @@ impl SettingsApp {
                     });
                 ui.end_row();
 
+                ui.label(i18n::t("Wayland shell", "Capa Wayland"));
+                egui::ComboBox::from_id_salt("shell")
+                    .selected_text(shell_label(overlay.shell))
+                    .show_ui(ui, |ui| {
+                        for shell in ALL_SHELLS {
+                            ui.selectable_value(&mut overlay.shell, *shell, shell_label(*shell));
+                        }
+                    });
+                ui.end_row();
+
+                ui.label(i18n::t("Output", "Salida"));
+                ui.add(
+                    egui::TextEdit::singleline(&mut overlay.output)
+                        .hint_text(i18n::t("Auto (active monitor)", "Auto (monitor activo)"))
+                        .desired_width(160.0),
+                );
+                ui.end_row();
+
                 ui.label(i18n::t("Direction", "Dirección"));
                 egui::ComboBox::from_id_salt("direction")
                     .selected_text(direction_label(overlay.direction))
@@ -329,6 +347,16 @@ impl SettingsApp {
                 ui.add(egui::DragValue::new(&mut overlay.max_participants).range(1..=64));
                 ui.end_row();
             });
+        ui.label(
+            RichText::new(i18n::t(
+                "Anchor, margins, output and click-through require layer-shell. The window \
+                 fallback uses xdg-shell and lets the compositor place and focus it.",
+                "El anclaje, los márgenes, la salida y el click-through requieren layer-shell. \
+                 El modo ventana usa xdg-shell y deja que el compositor lo coloque y enfoque.",
+            ))
+            .small()
+            .weak(),
+        );
     }
 
     fn ui_text(&mut self, ui: &mut egui::Ui) {
@@ -921,6 +949,19 @@ impl Status {
         } else {
             Color32::from_rgb(87, 242, 135)
         }
+    }
+}
+
+const ALL_SHELLS: &[ShellMode] = &[ShellMode::Auto, ShellMode::LayerShell, ShellMode::Window];
+
+fn shell_label(shell: ShellMode) -> &'static str {
+    match shell {
+        ShellMode::Auto => i18n::t("Auto (recommended)", "Automática (recomendada)"),
+        ShellMode::LayerShell => i18n::t(
+            "Layer-shell (click-through overlay)",
+            "Layer-shell (overlay click-through)",
+        ),
+        ShellMode::Window => i18n::t("Window (xdg-shell)", "Ventana (xdg-shell)"),
     }
 }
 

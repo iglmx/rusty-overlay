@@ -158,6 +158,19 @@ pub enum Direction {
     Horizontal,
 }
 
+/// Tipo de superficie Wayland usada para dibujar el overlay.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum ShellMode {
+    /// Usa `zwlr_layer_shell_v1` si el compositor lo exporta; si no, `xdg-shell`.
+    #[default]
+    Auto,
+    /// Fuerza una superficie layer-shell click-through (capa `Overlay`).
+    LayerShell,
+    /// Fuerza una ventana `xdg-shell` normal (sin click-through ni anclaje).
+    Window,
+}
+
 /// Application ID pública de Discord StreamKit.
 ///
 /// Discord la tiene autorizada para los scopes `rpc` y `rpc.voice.read`, así que un
@@ -220,6 +233,11 @@ pub struct OverlayConfig {
     pub margin_x: i32,
     pub margin_y: i32,
     pub direction: Direction,
+    /// Backend de superficie Wayland (`auto`, `layer-shell` o `window`).
+    pub shell: ShellMode,
+    /// Nombre de la salida (monitor) donde mostrar el overlay; vacío = la que elija
+    /// el compositor. Solo se aplica con layer-shell.
+    pub output: String,
     pub avatar_size: u32,
     pub spacing: u32,
     pub padding: u32,
@@ -248,6 +266,8 @@ impl Default for OverlayConfig {
             margin_x: 24,
             margin_y: 24,
             direction: Direction::Vertical,
+            shell: ShellMode::Auto,
+            output: String::new(),
             avatar_size: 48,
             spacing: 8,
             padding: 10,
@@ -344,6 +364,7 @@ impl Config {
         let overlay = &mut self.overlay;
         overlay.margin_x = overlay.margin_x.clamp(-4096, 4096);
         overlay.margin_y = overlay.margin_y.clamp(-4096, 4096);
+        overlay.output = overlay.output.trim().to_owned();
         overlay.avatar_size = overlay.avatar_size.clamp(16, 256);
         overlay.spacing = overlay.spacing.min(256);
         overlay.padding = overlay.padding.min(256);
@@ -461,12 +482,14 @@ pub fn discover_font() -> Result<PathBuf> {
     const CANDIDATES: &[&str] = &[
         "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
         "/usr/share/fonts/noto/NotoSans-Regular.ttf",
+        "/usr/share/fonts/google-noto/NotoSans-Regular.ttf",
         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
         "/usr/share/fonts/TTF/DejaVuSans.ttf",
         "/usr/share/fonts/dejavu/DejaVuSans.ttf",
         "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
         "/usr/share/fonts/liberation/LiberationSans-Regular.ttf",
         "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
+        "/usr/share/fonts/gnu-free/FreeSans.ttf",
     ];
     for path in CANDIDATES {
         let path = PathBuf::from(path);
@@ -474,10 +497,33 @@ pub fn discover_font() -> Result<PathBuf> {
             return Ok(path);
         }
     }
+    if let Some(path) = fontconfig_match() {
+        return Ok(path);
+    }
     bail!(
         "no se encontró una fuente sans-serif. Define overlay.font_path en config.toml \
          (por ejemplo /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf)"
     )
+}
+
+/// Último recurso portable: pregunta a fontconfig (`fc-match`) por una sans-serif.
+fn fontconfig_match() -> Option<PathBuf> {
+    let output = std::process::Command::new("fc-match")
+        .args(["-f", "%{file}", "sans-serif"])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let path = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
+    let extension = path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .map(|ext| ext.to_ascii_lowercase());
+    if !matches!(extension.as_deref(), Some("ttf" | "otf")) {
+        return None;
+    }
+    path.is_file().then_some(path)
 }
 
 #[cfg(test)]
@@ -625,5 +671,31 @@ mod tests {
         assert_eq!(config.overlay.direction, Direction::Horizontal);
         assert_eq!(config.overlay.background, Rgba::new(0, 0, 0, 0x80));
         assert_eq!(config.state.speaking, Rgba::new(0, 255, 0, 255));
+    }
+
+    #[test]
+    fn shell_mode_and_output_round_trip() {
+        let mut config: Config = toml::from_str(
+            r#"
+            [overlay]
+            shell = "layer-shell"
+            output = "  DP-1  "
+            "#,
+        )
+        .unwrap();
+        config.sanitize();
+        assert_eq!(config.overlay.shell, ShellMode::LayerShell);
+        assert_eq!(config.overlay.output, "DP-1");
+
+        let defaults = Config::default();
+        assert_eq!(defaults.overlay.shell, ShellMode::Auto);
+        assert!(defaults.overlay.output.is_empty());
+
+        let mut window = Config::default();
+        window.overlay.shell = ShellMode::Window;
+        let encoded = toml::to_string_pretty(&window).unwrap();
+        assert!(encoded.contains("shell = \"window\""), "{encoded}");
+        let decoded: Config = toml::from_str(&encoded).unwrap();
+        assert_eq!(decoded.overlay.shell, ShellMode::Window);
     }
 }

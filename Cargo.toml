@@ -1,8 +1,8 @@
 [package]
 name = "discord-overlay-rs"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2021"
-description = "Overlay de voz nativo para Discord en KDE Plasma Wayland"
+description = "Overlay de voz nativo para Discord en Wayland (layer-shell con respaldo xdg-shell)"
 license = "MIT"
 rust-version = "1.80"
 
@@ -15,7 +15,7 @@ anyhow = "1"
 base64 = "0.22"
 calloop = { version = "0.13", features = ["signals"] }
 calloop-wayland-source = "0.3"
-eframe = { version = "0.30", optional = true, default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+eframe = { version = "0.30", optional = true, default-features = false, features = ["default_fonts", "glow", "wayland"] }
 env_logger = "0.11"
 fontdue = "0.9"
 getrandom = "0.2"
@@ -45,9 +45,11 @@ copyright = "2026, discord-overlay-rs contributors"
 license-file = ["LICENSE", "0"]
 extended-description = """\
 Overlay nativo, ultraligero y dirigido por eventos para mostrar quién habla en \
-Discord sobre juegos y aplicaciones en KDE Plasma Wayland. Incluye bandeja del \
-sistema e interfaz de configuración."""
-depends = "$auto, libgcc-s1, libwayland-client0, libegl1, libgl1, libglvnd0, libxkbcommon0, libx11-6, libxcb1, libxkbcommon-x11-0, fonts-dejavu-core"
+Discord sobre juegos y aplicaciones en cualquier compositor Wayland (KDE Plasma, \
+Sway, Hyprland, niri, etc., con capa layer-shell; modo ventana xdg-shell en \
+compositores sin layer-shell). Incluye bandeja del sistema e interfaz de \
+configuración."""
+depends = "$auto, libgcc-s1, libwayland-client0, libwayland-egl1, libegl1, libgl1, libglvnd0, libxkbcommon0, fonts-dejavu-core"
 section = "utils"
 priority = "optional"
 maintainer-scripts = "packaging/deb-scripts"
@@ -65,7 +67,7 @@ assets = [
 
 [package.metadata.generate-rpm]
 name = "discord-overlay-rs"
-summary = "Overlay de voz nativo para Discord en KDE Plasma Wayland"
+summary = "Overlay de voz nativo para Discord en Wayland"
 license = "MIT"
 release = "1"
 auto-req = "builtin"
@@ -86,8 +88,8 @@ assets = [
 
 [package.metadata.generate-rpm.requires]
 libwayland-client = "*"
+libwayland-egl = "*"
 libglvnd-egl = "*"
-libglvnd-glx = "*"
 libxkbcommon = "*"
 xkeyboard-config = "*"
 dejavu-sans-fonts = "*"

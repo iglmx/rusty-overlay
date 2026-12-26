@@ -95,9 +95,11 @@ Antes de preparar el PR, lee la documentación oficial:
    historial de mantenimiento. Publica en GitHub, crea releases/tags, consigue uso
    real y mantén commits antes de enviar.
 
-4. **Aplicación ligada al entorno.** Este overlay requiere KDE Plasma Wayland/KWin y
-   Discord Desktop. Flathub estudia estos casos individualmente (hay apps similares,
-   como Discover Overlay). Explica claramente la dependencia y el valor diferencial.
+4. **Aplicación ligada al entorno.** Este overlay requiere un compositor Wayland
+   (idealmente con `zwlr_layer_shell_v1` para el modo overlay click-through; en GNOME
+   o Weston usa una ventana `xdg-shell` de respaldo) y Discord Desktop. Flathub
+   estudia estos casos individualmente (hay apps similares, como Discover Overlay).
+   Explica claramente la dependencia y el valor diferencial.
 
 5. **Posible duplicado.** Ya existen Discover Overlay y Overlayed. En el PR explica
    qué aporta este proyecto: Rust nativo, un solo binario, bajo consumo, capa
@@ -133,13 +135,14 @@ io.github.TU_USUARIO.rusty_overlay
 
 ### 2.4. Permisos que necesitará el manifiesto
 
-El overlay usa el socket IPC local de Discord, la bandeja de KDE y red para el token
-de StreamKit y los avatares. Los permisos mínimos a valorar son:
+El overlay usa el socket IPC local de Discord, la bandeja StatusNotifierItem
+(StatusNotifierWatcher) y red para el token de StreamKit y los avatares. Los permisos
+mínimos a valorar son:
 
 ```yaml
 - --share=network
 - --socket=wayland
-- --socket=fallback-x11
+- --socket=fallback-x11  # solo si el runtime de Electron/eframe lo necesita; la app es Wayland
 - --share=ipc
 - --device=dri
 - --filesystem=xdg-run/discord-ipc-0
@@ -151,8 +154,9 @@ de StreamKit y los avatares. Los permisos mínimos a valorar son:
 
 Notas:
 
-- `org.kde.StatusNotifierItem-2-1` puede ser necesario para la bandeja; si tu versión
-  de ksni funciona sin él, quita ese permiso.
+- `org.kde.StatusNotifierItem-2-1` puede ser necesario para la bandeja en KDE; si tu
+  versión de ksni funciona sin él, quita ese permiso. El nombre del servicio es el
+  estándar de StatusNotifierItem, no una dependencia de KDE.
 - `--filesystem=...Discord` es para Discord instalado como Flatpak. Para Discord
   nativo basta `xdg-run/discord-ipc-0`.
 - Si Flathub considera demasiado amplios los permisos de ficheros, una alternativa
@@ -243,7 +247,8 @@ Corrige los errores del linter antes de enviar.
    Título: `Add io.github.TU_USUARIO.rusty_overlay`.
 6. En la descripción:
    - Qué hace la app y por qué no es un duplicado.
-   - Dependencias del host (Discord Desktop) y entorno (KDE Wayland/KWin).
+   - Dependencias del host (Discord Desktop) y entorno (compositor Wayland; indicar
+     que el overlay click-through requiere `zwlr_layer_shell_v1`).
    - Justificación de cada permiso.
    - Declaración de uso de IA.
    - Capturas y enlace al repo.

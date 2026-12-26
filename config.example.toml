@@ -33,6 +33,18 @@ reconnect_min_ms = 500
 reconnect_max_ms = 15000
 
 [overlay]
+# Wayland surface backend:
+#   "auto"        use layer-shell (click-through overlay) if the compositor exposes
+#                 zwlr_layer_shell_v1, otherwise fall back to an xdg-shell window.
+#   "layer-shell" force layer-shell click-through.
+#   "window"      force a standard xdg-shell window (no click-through, no anchor).
+shell = "auto"
+
+# Output (monitor) name where the overlay is shown, e.g. "DP-1", "HDMI-A-1"
+# or "eDP-1". Empty = the compositor chooses the active/focused output.
+# Only applies with layer-shell; in window mode the compositor places the window.
+output = ""
+
 # Screen anchor: top-left, top-center, top-right,
 # bottom-left, bottom-center, bottom-right, left-center, right-center.
 anchor = "top-right"
