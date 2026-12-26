@@ -25,7 +25,7 @@ como app Flatpak en Flathub. Incluye los puntos que suelen bloquear una submissi
   - `LICENSE`
   - `config.example.toml`
   - `screenshots/overlay.png` y `screenshots/settings.png`
-  - `.github/workflows/packages.yml` (paquetes `.deb`/`.rpm` y release al etiquetar)
+  - `.github/workflows/appimage.yml` (AppImage y release al etiquetar)
 
 ### 1.2. Crear el repositorio y subirlo
 
@@ -53,20 +53,18 @@ gh auth login
 gh repo create rusty-overlay --public --source=. --remote=origin --push
 ```
 
-### 1.3. Release y paquetes
+### 1.3. Release y AppImage
 
-El workflow `.github/workflows/packages.yml` se ejecuta al subir un tag `v*`:
+El workflow `.github/workflows/appimage.yml` se ejecuta al subir un tag `v*`:
 
 ```bash
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.2.0
+git push origin v0.2.0
 ```
 
-Construye:
-
-- `.deb` en Debian 12 y Debian 13.
-- `.rpm` en Fedora.
-- Una release de GitHub con los paquetes adjuntos.
+Construye una única AppImage x86_64 (`Rusty_Overlay-<versión>-x86_64.AppImage`) en
+Ubuntu 22.04 (compatible con Debian 12+, Ubuntu 22.04+ y Fedora recientes), la
+comprueba y la adjunta a una release de GitHub.
 
 Comprueba la pestaña **Actions** y los **Releases** del repo.
 

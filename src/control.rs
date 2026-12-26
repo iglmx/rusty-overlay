@@ -177,7 +177,7 @@ pub fn open_settings(config_path: Option<&Path>) -> Result<()> {
         return Ok(());
     }
 
-    let current = std::env::current_exe().context("no se pudo localizar el ejecutable")?;
+    let current = relaunch_target()?;
     let mut command = std::process::Command::new(current);
     command.arg("--configure");
     if let Some(path) = config_path {
@@ -205,6 +205,21 @@ pub fn open_settings(config_path: Option<&Path>) -> Result<()> {
 /// Marca que la GUI ya se cerró, para permitir abrirla de nuevo desde la bandeja.
 pub fn settings_closed() {
     SETTINGS_OPEN.store(false, Ordering::SeqCst);
+}
+
+/// Ejecutable que hay que relanzar para abrir la GUI. Dentro de una AppImage es
+/// la propia AppImage (`$APPIMAGE`), no el binario interno montado en solo lectura.
+fn relaunch_target() -> Result<PathBuf> {
+    let appimage = std::env::var_os("APPIMAGE").map(PathBuf::from);
+    let current = std::env::current_exe().context("no se pudo localizar el ejecutable")?;
+    Ok(relaunch_target_from(appimage, current))
+}
+
+fn relaunch_target_from(appimage: Option<PathBuf>, current_exe: PathBuf) -> PathBuf {
+    match appimage.filter(|path| !path.as_os_str().is_empty()) {
+        Some(path) => path,
+        None => current_exe,
+    }
 }
 
 #[cfg(test)]
@@ -257,5 +272,17 @@ mod tests {
         assert!(!socket.exists());
         assert!(!pointer.exists());
         let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn relaunches_the_appimage_when_running_from_one() {
+        let exe = PathBuf::from("/usr/bin/discord-overlay-rs");
+        let appimage = PathBuf::from("/home/you/Apps/Rusty_Overlay-0.2.0-x86_64.AppImage");
+        assert_eq!(
+            relaunch_target_from(Some(appimage.clone()), exe.clone()),
+            appimage
+        );
+        assert_eq!(relaunch_target_from(None, exe.clone()), exe);
+        assert_eq!(relaunch_target_from(Some(PathBuf::new()), exe.clone()), exe);
     }
 }

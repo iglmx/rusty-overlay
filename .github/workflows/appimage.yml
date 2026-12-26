@@ -1,0 +1,58 @@
+name: appimage
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  appimage:
+    name: AppImage (x86_64)
+    # Ubuntu 22.04 compila contra glibc 2.35 para que la AppImage funcione en
+    # Debian 12+, Ubuntu 22.04+ y Fedora recientes.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencias del sistema
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ca-certificates curl file
+
+      - name: Rust
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+            | sh -s -- -y --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Compilar y empaquetar AppImage
+        run: ./packaging/build-appimage.sh
+
+      - name: Comprobar la AppImage
+        run: |
+          APPIMAGE_EXTRACT_AND_RUN=1 ./dist/Rusty_Overlay-*.AppImage --version
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: appimage
+          path: dist/*.AppImage
+          if-no-files-found: error
+
+  release:
+    name: GitHub release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: appimage
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            artifacts/appimage/*.AppImage

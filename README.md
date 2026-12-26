@@ -102,27 +102,37 @@ cargo build --release
 The project builds a **single executable** (`discord-overlay-rs`) containing the
 overlay, the tray icon and the GUI (`--configure`).
 
-### Native packages (.deb and .rpm)
+### AppImage (single file)
+
+Download the latest `Rusty_Overlay-*.AppImage` from GitHub Releases, or build it
+locally with:
 
 ```bash
-./packaging/build-packages.sh
+./packaging/build-appimage.sh
 ```
 
-This creates `dist/*.deb` and `dist/*.rpm` with the binary, launchers, icons and
-docs. Install them with:
+This creates a single self-contained file in `dist/`:
+`Rusty_Overlay-<version>-x86_64.AppImage`. It bundles the binary, launcher,
+desktop entries, icons and documentation; no system packages are needed. Run it
+with:
 
 ```bash
-# Debian / Ubuntu
-sudo apt install ./dist/discord-overlay-rs_*_amd64.deb
-
-# Fedora
-sudo dnf install ./dist/discord-overlay-rs-*.x86_64.rpm
+chmod +x dist/Rusty_Overlay-*.AppImage
+./dist/Rusty_Overlay-*.AppImage
 ```
 
-For the widest compatibility, build each package on its target distribution. The
-workflow [`.github/workflows/packages.yml`](.github/workflows/packages.yml) builds
-the `.deb` on Debian 12 and the `.rpm` on Fedora. See
-[`packaging/README.md`](packaging/README.md).
+If FUSE 2 is not installed (`libfuse2` on Debian/Ubuntu, `fuse-libs` on Fedora),
+run it with:
+
+```bash
+APPIMAGE_EXTRACT_AND_RUN=1 ./dist/Rusty_Overlay-*.AppImage
+```
+
+To add it to the application menu, use AppImageLauncher or your desktop’s AppImage
+integration. The workflow
+[`.github/workflows/appimage.yml`](.github/workflows/appimage.yml) builds the
+AppImage on Ubuntu 22.04 (glibc 2.35) and attaches it to GitHub releases for tags
+`v*`. See [`packaging/README.md`](packaging/README.md).
 
 ## First run
 

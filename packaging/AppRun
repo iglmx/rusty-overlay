@@ -1,0 +1,5 @@
+#!/bin/sh
+# Punto de entrada de la AppImage de Rusty Overlay.
+set -eu
+HERE="${APPDIR:-$(dirname "$(readlink -f "$0")")}"
+exec "$HERE/usr/bin/discord-overlay-rs" "$@"

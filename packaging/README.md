@@ -1,63 +1,73 @@
-# Empaquetado nativo
+# Empaquetado AppImage
 
-El proyecto produce **un único ejecutable**:
+El proyecto produce **un único ejecutable** y una **única AppImage** portátil:
 
 ```bash
 cargo build --release
 # target/release/discord-overlay-rs
 ```
 
-Ese binario contiene el overlay, la bandeja y la GUI (`--configure`).
+Ese binario contiene el overlay, la bandeja y la GUI (`--configure`). La AppImage
+solo añade el lanzador (`AppRun`), el `.desktop`, los iconos y la documentación.
 
-## Debian / Ubuntu
-
-Genera el `.deb` en un sistema Debian (preferiblemente la misma versión que el
-destino, para que `libc6` sea correcta):
+## Construir la AppImage
 
 ```bash
-cargo install cargo-deb --locked
-cargo build --release
-cargo deb --no-build --output dist
-sudo apt install ./dist/discord-overlay-rs_*_amd64.deb
+./packaging/build-appimage.sh
 ```
 
-Dependencias declaradas: `libwayland-client0`, `libwayland-egl1`, `libegl1`,
-`libgl1`, `libglvnd0`, `libxkbcommon0`, `fonts-dejavu-core`, `libgcc-s1` y
-`libc6` (detectada automáticamente). No se declaran bibliotecas de X11: la
-aplicación es solo Wayland.
+El script:
 
-## Fedora
+1. Compila el binario en modo release (`cargo build --release --locked`).
+2. Prepara un `AppDir` en `build-dir/AppDir` con el binario, `packaging/AppRun`,
+   lanzadores, iconos y documentación.
+3. Descarga `appimagetool` si no está en `PATH` ni en la variable `APPIMAGETOOL`.
+4. Genera `dist/Rusty_Overlay-<versión>-<arch>.AppImage`.
 
-Genera el `.rpm` en un sistema Fedora:
+Requiere `cargo` y `curl` o `wget`. No hace falta FUSE para construirla: el script
+ejecuta `appimagetool` con `APPIMAGE_EXTRACT_AND_RUN=1`.
+
+Para usar un `appimagetool` ya descargado:
 
 ```bash
-cargo install cargo-generate-rpm --locked
-cargo build --release
-cargo generate-rpm --output dist
-sudo dnf install ./dist/discord-overlay-rs-*.x86_64.rpm
+APPIMAGETOOL=/ruta/a/appimagetool ./packaging/build-appimage.sh
 ```
 
-Dependencias declaradas: `libwayland-client`, `libwayland-egl`, `libglvnd-egl`,
-`libxkbcommon`, `xkeyboard-config` y `dejavu-sans-fonts`. Las dependencias de
-glibc se detectan automáticamente.
-
-## Por qué compilar en cada distro
-
-El binario usa `dlopen` para Wayland/EGL/GL, pero sigue enlazado contra la
-glibc del sistema donde se compila. Un binario compilado en Debian 13 pide
-`GLIBC_2.39`; funcionará en Fedora 40+ y Debian 13+, pero no en Debian 12.
-Por eso el workflow `.github/workflows/packages.yml` compila en contenedores de
-cada distro y sube los artefactos:
-
-- `debian:bookworm` → `.deb` compatible con Debian 12 y 13
-- `fedora:latest` → `.rpm` para Fedora actual
-
-## Script local
-
-Si solo quieres generar ambos paquetes en tu máquina:
+## Ejecutar la AppImage
 
 ```bash
-./packaging/build-packages.sh
+chmod +x dist/Rusty_Overlay-*.AppImage
+./dist/Rusty_Overlay-*.AppImage
 ```
 
-Los archivos quedan en `dist/`.
+La AppImage usa el runtime de Wayland, los drivers gráficos y las fuentes del
+sistema; no incluye bibliotecas de X11 ni de escritorio. En sistemas sin FUSE 2
+instalado (`libfuse2` en Debian/Ubuntu, `fuse-libs` en Fedora) se puede ejecutar
+sin montarla:
+
+```bash
+APPIMAGE_EXTRACT_AND_RUN=1 ./dist/Rusty_Overlay-*.AppImage
+```
+
+La configuración y el token se siguen guardando en las rutas XDG normales del
+usuario (`~/.config/discord-overlay-rs/config.toml` y
+`~/.cache/discord-overlay-rs/token.json`), por lo que son compartidos entre la
+AppImage y cualquier ejecución desde el código fuente.
+
+Al abrir la ventana de configuración desde la bandeja, la AppImage se relanza a sí
+misma usando la variable `APPIMAGE` que exporta el runtime.
+
+Para integrarla en el menú de aplicaciones del escritorio puedes usar
+AppImageLauncher o la herramienta de integración de tu distribución.
+
+## Compatibilidad de glibc
+
+El binario usa `dlopen` para Wayland/EGL/GL, pero sigue enlazado contra la glibc
+del sistema donde se compila. Por eso el workflow
+[`.github/workflows/appimage.yml`](../.github/workflows/appimage.yml) compila en
+Ubuntu 22.04 (glibc 2.35): la AppImage resultante funciona en Debian 12+,
+Ubuntu 22.04+ y Fedora recientes. Si la compilas en una distro más nueva, el
+mínimo de glibc sube.
+
+El workflow se ejecuta al subir un tag `v*`, comprueba que la AppImage arranca
+(`--version`) y la adjunta a la release de GitHub.
